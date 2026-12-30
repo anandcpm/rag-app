@@ -2,7 +2,7 @@
 
 Build one password-protected web app for asking questions about a shared collection of Markdown and text files. Anyone with the password can read, upload and delete documents and use the shared OpenAI budget. Share access only with trusted people.
 
-The starting point is the [local rag-api implementation](docs/rag-api-plan.md). Its existing tag v1.0.0 belongs to that history. Phases 1–4 are implemented. Phases 5–6 are planned. Keep the app on loopback until the access controls pass their tests.
+The starting point is the [local rag-api implementation](docs/rag-api-plan.md). Its existing tag v1.0.0 belongs to that history. Phases 1–5 are deployed for the Railway demo. Phase 6 is in progress.
 
 Use one pull request per phase. Keep the offline test suite green with mocked OpenAI calls and temporary storage. Update the README and configuration examples as behavior changes.
 
@@ -50,10 +50,12 @@ Deployed via Railway CLI. Live HTTPS, login, upload, citations, logout and redep
 
 **Release gate** is a working HTTPS app with verified persistence and recovery. MCP is outside this release.
 
-## 6. Later — add read-only MCP access
+## 6. Connect ChatGPT with read-only MCP tools
 
-After the web MVP is stable, identify target clients and choose a compatible remote authentication flow. Keep /mcp disabled until access controls are tested. Never give clients the shared browser password.
+Use the same FAQ index and document list as the browser. Expose only
+`list_faq` and `ask_faq` through Streamable HTTP with OAuth. Keep uploads
+and deletions in the web UI. See the [ChatGPT setup guide](docs/chatgpt.md).
 
-Expose search_documents and list_documents through the same service. Add ask_question only if clients need server-generated answers. Keep writes in the web UI. Run the adapter in the existing process or call the service over an authenticated API to avoid another embedded database writer.
-
-**Done when** an authorized client can retrieve a document uploaded through the browser, deleted content disappears, unauthorized requests fail and no write tools are exposed.
+**Done when** ChatGPT can list an uploaded file, answer a question with a
+citation to that file and stop seeing it after deletion. Verify that
+unauthorized requests fail and no write tools are exposed.

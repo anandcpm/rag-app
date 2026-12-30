@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 from pathlib import Path
 from fastapi import Form, UploadFile
@@ -30,11 +31,18 @@ async def lifespan(application: FastAPI):
     with index.client:
         application.state.rag = rag_core.build_service(index)
         application.state.library = Library(application.state.rag.retriever.collection)
-        yield
+        if mcp:
+            async with mcp.session_manager.run():
+                yield
+        else:
+            yield
 
 
 app = FastAPI(title="FAQ RAG API", version="1.0.0", lifespan=lifespan, openapi_url=None)
 app.middleware("http")(auth.protect)
+app.state.mcp_paths = set()
+mcp = None
+
 app.get("/login")(auth.login_page)
 app.post("/login")(auth.login)
 app.post("/logout")(auth.logout)
@@ -143,3 +151,9 @@ def answer(request: Request, question: str = Form(min_length=1, max_length=1000)
     parts, cited = numbered_answer(result["answer"], result["sources"])
     return templates.TemplateResponse(request, "answer.html",
                                       {"question": question, "parts": parts, "cited": cited})
+
+
+if origin := os.getenv("MCP_ORIGIN"):
+    from faq_mcp import create_mcp
+
+    mcp = create_mcp(app, origin)

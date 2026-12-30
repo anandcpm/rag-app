@@ -4,6 +4,7 @@ import secrets
 from collections import deque
 from pathlib import Path
 from time import monotonic
+from urllib.parse import parse_qs
 
 from argon2 import PasswordHasher, extract_parameters, Type
 from argon2.exceptions import VerificationError
@@ -33,6 +34,14 @@ class Auth:
         self.attempts = deque()
         self.paid = deque()
 
+    async def verify(self, password):
+        if not isinstance(password, str) or not 1 <= len(password) <= 1024:
+            return False
+        try:
+            return await run_in_threadpool(PasswordHasher().verify, self.password, password)
+        except VerificationError:
+            return False
+
     def session(self, request):
         try:
             sid = self.signer.unsign(request.cookies.get(COOKIE, ""), max_age=self.ttl).decode()
@@ -54,6 +63,21 @@ class Auth:
 async def protect(request: Request, call_next):
     auth = request.app.state.auth
     path = request.url.path
+    if path in request.app.state.mcp_paths:
+        if request.method == "POST" and path != "/mcp":
+            length = request.headers.get("content-length", "")
+            if not length.isdecimal() or int(length) > 72 * 1024:
+                return JSONResponse({"detail": "Invalid request size"}, 413)
+            if path == "/token":
+                form = await request.body()
+                resources = parse_qs(form.decode("utf-8", errors="replace")).get("resource")
+                if resources != [request.app.state.mcp_resource]:
+                    return JSONResponse({"error": "invalid_target"}, 400)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
     if path not in ("/login", "/health"):
         request.state.sid = auth.session(request)
         if not request.state.sid:
@@ -87,9 +111,8 @@ async def login(request: Request):
     auth = request.app.state.auth
     try:
         password = (await request.json())["password"]
-        if not isinstance(password, str) or not 1 <= len(password) <= 1024:
+        if not await auth.verify(password):
             raise ValueError
-        await run_in_threadpool(PasswordHasher().verify, auth.password, password)
     except (ValueError, TypeError, KeyError, VerificationError):
         raise HTTPException(401, "Invalid password") from None
     now = monotonic()
