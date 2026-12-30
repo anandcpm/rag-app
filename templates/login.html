@@ -2,9 +2,10 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · rag-app</title>
 <style>
-body{background:#f6f6ef;color:#173b35;font:16px system-ui;display:grid;place-items:center;min-height:95vh}
-form{width:min(82vw,320px);padding:32px;background:white;border:1px solid #dedfd5;border-radius:16px}
-input,button{display:block;width:100%;box-sizing:border-box;padding:12px;margin:8px 0 18px;border:1px solid #acbab5;border-radius:8px;font:inherit}
+body{margin:0;padding:16px;box-sizing:border-box;min-height:100dvh;background:#f6f6ef;color:#173b35;font:16px system-ui;display:grid;place-items:center;}
+form{box-sizing:border-box;width:min(100%,386px);padding:clamp(20px,6vw,32px);background:white;border:1px solid #dedfd5;border-radius:16px}
+h1{font-size:clamp(1.5rem,7vw,2rem);overflow-wrap:anywhere}
+input,button{min-height:48px;display:block;width:100%;box-sizing:border-box;padding:12px;margin:8px 0 18px;border:1px solid #acbab5;border-radius:8px;font:inherit}
 button{cursor:pointer;background:#13584d;color:white}output{color:#932c20}
 </style>
 <form method="post"><a href="/" style="color:inherit;font-weight:700">rag-app</a><h1>Demo: Ask_FAQ</h1>
