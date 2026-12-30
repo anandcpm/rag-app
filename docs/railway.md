@@ -14,9 +14,25 @@ The release is ready only after the HTTPS, redeployment and restore checks below
    document contents to OpenAI.
 3. Set the variables below before deploying. Store secrets in Railway, never
    in the repository or build arguments. Use a fresh password and signing secret.
-4. Connect the reviewed GitHub branch. Use the root Dockerfile and railway.toml.
-   Leave the start command unset. Check logs for FAQ sync and a successful
-   health check before generating the Railway HTTPS domain.
+4. Install the Railway CLI and Python SDK from .railway/requirements.txt.
+   Link the existing production service and review `railway config plan`.
+   The Python infrastructure file describes one replica and its attached
+   volume. Check the region and volume before applying changes. Never
+   approve unexpected detachments. Leave the start command unset.
+5. Publish only the reviewed source files. This deployment uses CLI uploads,
+   so pushing a commit does not update production. From the repository root:
+
+   ```sh
+   railway status
+   release=$(mktemp -d)
+   git archive HEAD Dockerfile .dockerignore requirements.txt requirements-dev.txt \
+     start.py api_server.py auth.py documents.py rag_core.py rag_service.py \
+     vector_store.py static templates 'faqs/faq_*.md' | tar -xf - -C "$release"
+   railway up "$release" --path-as-root --service rag-app --environment production
+   ```
+
+   Check logs for FAQ sync and a successful health check before generating
+   the Railway HTTPS domain. Keep credentials and local data out of uploads.
 
 | Variable | Value |
 |---|---|
@@ -53,7 +69,12 @@ mismatch stops startup. Never rebuild automatically against production data.
 
 ## Backup, restore and rollback
 
-Enable daily [volume backups](https://docs.railway.com/volumes/backups) and
+The Hobby workspace rejected both manual and scheduled native backups.
+Keep original documents separately. Re-uploading them to a fresh instance
+reconstructs the library at the cost of embedding requests. It does not
+restore the original document IDs. No automatic off-platform backup runs.
+
+On a supported plan, enable daily [volume backups](https://docs.railway.com/volumes/backups) and
 take a manual backup before changing storage formats or embedding models.
 Pause writes during backup. Record the timestamp, deployed commit and model settings.
 Keep the entire volume together, including uploads and Chroma.
