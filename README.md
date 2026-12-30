@@ -4,6 +4,7 @@ Sign in with one shared password to ask questions about FAQs and uploaded docume
 
 | File | Role |
 |---|---|
+| [ChatGPT MCP](docs/chatgpt.md) | Optional read-only FAQ tools and OAuth setup |
 | `rag_service.py` | Shared search and answer flow, retrieval interface and citations |
 | `rag_core.py` | FAQ ingestion, OpenAI calls, service construction and CLI |
 | `vector_store.py` | Persistent Chroma FAQ index and cosine search |

@@ -3,7 +3,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 CHROMA_PATH=/data/chroma UPLOAD
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd -m -u 10001 rag && mkdir /data && chown rag:rag /data
-COPY start.py api_server.py auth.py documents.py rag_core.py rag_service.py vector_store.py ./
+COPY faq_mcp.py start.py api_server.py auth.py documents.py rag_core.py rag_service.py vector_store.py ./
 COPY faqs/*.md faqs/
 COPY templates/ templates/
 COPY static/ static/

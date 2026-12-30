@@ -19,20 +19,10 @@ The release is ready only after the HTTPS, redeployment and restore checks below
    The Python infrastructure file describes one replica and its attached
    volume. Check the region and volume before applying changes. Never
    approve unexpected detachments. Leave the start command unset.
-5. Publish only the reviewed source files. This deployment uses CLI uploads,
-   so pushing a commit does not update production. From the repository root:
-
-   ```sh
-   railway status
-   release=$(mktemp -d)
-   git archive HEAD Dockerfile .dockerignore requirements.txt requirements-dev.txt \
-     start.py api_server.py auth.py documents.py rag_core.py rag_service.py \
-     vector_store.py static templates 'faqs/faq_*.md' | tar -xf - -C "$release"
-   railway up "$release" --path-as-root --service rag-app --environment production
-   ```
-
-   Check logs for FAQ sync and a successful health check before generating
-   the Railway HTTPS domain. Keep credentials and local data out of uploads.
+5. Connect the GitHub repository `anandcpm/rag-app` to the service and
+   set the deployment branch to `main`. Railway deploys new commits on
+   that branch. Check the deployed commit, FAQ sync logs and health status.
+   Set `MCP_ORIGIN` only when enabling the [ChatGPT connection](chatgpt.md).
 
 | Variable | Value |
 |---|---|
