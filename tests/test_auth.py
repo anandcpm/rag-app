@@ -16,7 +16,7 @@ def test_missing_secret(fake, monkeypatch, key):
 def test_access_and_logout(fake):
     with TestClient(app) as c:
         assert c.get("/health").status_code == 200
-        assert c.get("/").url.path == "/login"
+        assert c.get("/demo").url.path == "/login"
         assert c.post("/ask").status_code == 401
         assert c.post("/login", json={"password": "test"}).status_code == 403
         sign_in(c)
@@ -51,3 +51,15 @@ def test_limits(fake):
         for _ in range(30):
             assert c.post("/ask", json={}).status_code == 400
         assert c.post("/ask", json={}).status_code == 429
+
+
+def test_public_site_and_protected_demo(fake):
+    with TestClient(app, follow_redirects=False) as c:
+        for path in ("/", "/reference", "/site.css", "/site.js"):
+            assert c.get(path).status_code == 200
+        assert 'href="/demo"' in c.get("/").text
+        assert c.get("/demo").headers["location"] == "/login"
+        assert c.get("/documents").status_code == 401
+        assert c.get("/static/htmx.min.js").status_code == 401
+        sign_in(c)
+        assert "AMA" in c.get("/demo").text

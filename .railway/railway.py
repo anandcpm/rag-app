@@ -12,6 +12,7 @@ def main(ctx=None):
             "dockerfilePath": "Dockerfile",
             "watchPatterns": [
                 "/Dockerfile", "/.dockerignore", "/requirements*.txt", "/*.py",
+                "/docs/*.html", "/docs/site.css", "/docs/site.js",
                 "/templates/**", "/static/**", "/faqs/*.md",
             ],
         },

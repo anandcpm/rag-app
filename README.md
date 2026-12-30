@@ -19,12 +19,9 @@ Sign in with one shared password to ask questions about FAQs and uploaded docume
 See the [Railway deployment and recovery guide](docs/railway.md) for the hosted configuration.
 ## Architecture site
 
-Preview the static site with `python3 -m http.server 8081 --bind 127.0.0.1 --directory docs`
-and open http://127.0.0.1:8081/. To publish after merging, select **Settings → Pages**
-in GitHub, choose **Deploy from a branch**, then select **main** and **/docs**.
-The project URL is https://anandcpm.github.io/rag-app/. Links use relative paths
-so the site works under the repository prefix. The diagram and retrieval example
-run locally in the browser.
+Start the app using Docker or the local commands below. The overview at
+http://127.0.0.1:8000/ includes the diagram and technical deep dive. The
+reference is at /reference. Demo takes you to the protected /demo page.
 
 ## Local Docker run
 
@@ -40,7 +37,7 @@ docker compose up -d --wait
 docker compose ps
 ```
 
-Open http://127.0.0.1:8000/ and use your shared password. Compose binds
+Open http://127.0.0.1:8000/demo and use your shared password. Compose binds
 only to loopback and uses HTTP cookies locally. A named volume stores both
 Chroma and uploads under /data. Stop with `docker compose down` and resume
 with `docker compose up -d --wait`. Keep the volume. Stop the service before
@@ -92,7 +89,7 @@ Without the server: `python rag_core.py`. Tests: `pip install -r requirements-de
 
 ## Shared library
 
-Visit http://127.0.0.1:8000/ after starting the server. Everyone with the shared
+Visit http://127.0.0.1:8000/demo after starting the server. Everyone with the shared
 password can ask questions, upload documents and delete uploads for everyone.
 Use Refresh list to see changes from another browser. Imported FAQs are read-only
 in the browser. Edit them in FAQ_DIR and run the import command below.

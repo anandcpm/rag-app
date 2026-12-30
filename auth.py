@@ -78,10 +78,11 @@ async def protect(request: Request, call_next):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
-    if path not in ("/login", "/health"):
+    public = {"/", "/reference", "/site.css", "/site.js", "/login", "/health"}
+    if path not in public:
         request.state.sid = auth.session(request)
         if not request.state.sid:
-            if path == "/":
+            if path == "/demo":
                 return RedirectResponse("/login", 303)
             return JSONResponse({"detail": "Sign in required"}, 401)
     if request.method not in ("GET", "HEAD", "OPTIONS"):

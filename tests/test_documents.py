@@ -15,7 +15,7 @@ def test_shared_upload_ask_delete_restart(fake):
         second = TestClient(app)  # Independent cookie jar, same running application.
         sign_in(first)
         sign_in(second)
-        assert first.get("/").status_code == 200
+        assert first.get("/demo").status_code == 200
         assert first.get("/static/htmx.min.js").is_success
         response = upload(first)
         assert response.status_code == 201
@@ -89,7 +89,7 @@ def test_htmx_fragment_and_rebuild(fake):
     with TestClient(app) as c:
         sign_in(c)
         assert app.state.library.collection.count() == 7
-        assert "&lt;b&gt;.md" in c.get("/").text
+        assert "&lt;b&gt;.md" in c.get("/demo").text
 
 
 
