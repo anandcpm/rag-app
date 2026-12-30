@@ -7,6 +7,7 @@ COPY faq_mcp.py start.py api_server.py auth.py documents.py rag_core.py rag_serv
 COPY faqs/*.md faqs/
 COPY templates/ templates/
 COPY static/ static/
+COPY docs/index.html docs/reference.html docs/site.css docs/site.js docs/
 
 FROM base AS test
 COPY requirements-dev.txt conftest.py ./

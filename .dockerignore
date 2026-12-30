@@ -5,3 +5,7 @@
 !templates/
 !static/
 !tests/
+!docs/
+!docs/*.html
+!docs/site.css
+!docs/site.js

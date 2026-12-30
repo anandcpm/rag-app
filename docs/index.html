@@ -5,19 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>rag-app · Architecture and technical guide</title>
 <meta name="description" content="Explore how rag-app answers questions from shared FAQs through a web interface, REST API and MCP.">
-<link rel="stylesheet" href="site.css">
-<script defer src="site.js"></script>
+<link rel="stylesheet" href="/site.css">
+<script defer src="/site.js"></script>
 </head>
 <body>
-<header><nav aria-label="Main"><a class="brand" href="./">rag-app</a>
-<a href="#design">Design</a><a href="#deep-dive">Deep dive</a><a href="reference.html">Reference</a>
-<a class="repo" href="https://github.com/anandcpm/rag-app">GitHub ↗</a></nav></header>
+<header><nav aria-label="Main">
+<a class="brand" href="/">rag-app</a>
+<a href="/" aria-current="page">Overview</a>
+<a href="/#design">Design</a>
+<a href="/#deep-dive">Deep Dive</a>
+<a href="/reference">Reference</a>
+<a class="button" href="/demo">Demo</a>
+</nav></header>
 <main>
 <section class="intro">
 <p class="eyebrow">Architecture guide</p>
 <h1>Answers from your FAQs</h1>
 <p class="lead">rag-app answers questions from shared FAQs and uploaded documents, with citations you can check. The browser, REST API and MCP clients like ChatGPT all search the same collection.</p>
-<a class="button" href="https://rag-app-production-5a08a954.up.railway.app/">Open demo ↗</a>
+<a class="button" href="/demo">Demo</a>
 <a href="#deep-dive">Follow a question ↓</a>
 </section>
 <section id="design">
@@ -78,7 +83,7 @@
 <a href="https://github.com/anandcpm/rag-app/blob/main/rag_service.py">Explore the shared service ↗</a></article>
 <article><h3>Expose the same core</h3>
 <p>The web interface uses a shared password and a signed session cookie. REST clients use that session too. ChatGPT uses OAuth to call <code>ask_faq</code> and <code>list_faq</code>. Both tools are read-only. File management stays in the web app.</p>
-<a href="reference.html">See request examples →</a></article>
+<a href="/reference">See request examples →</a></article>
 <article><h3>Keep the index on Railway</h3>
 <p>One Uvicorn worker serves the app and writes to embedded Chroma. The Railway volume holds the index in <code>/data/chroma</code> and uploaded text in <code>/data/uploads</code>. Both survive container replacement.</p>
 <p>Browser sessions and OAuth grants live in memory. After a restart, sign in again and reconnect the MCP client. The demo uses a single instance, so a redeploy can briefly interrupt access.</p>
@@ -86,5 +91,5 @@
 </div>
 </section>
 </main>
-<footer><a href="./">rag-app</a><a href="reference.html">Interface reference</a><a href="#design">Back to design ↑</a></footer>
+<footer><a href="https://github.com/anandcpm/rag-app">GitHub ↗</a><a href="/">rag-app</a><a href="/reference">Interface reference</a><a href="#design">Back to design ↑</a></footer>
 </body></html>

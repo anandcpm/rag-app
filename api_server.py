@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 from fastapi import Form, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from documents import Library
@@ -54,6 +55,26 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 
 
 @app.get("/")
+def overview():
+    return FileResponse(BASE / "docs/index.html")
+
+
+@app.get("/reference")
+def reference():
+    return FileResponse(BASE / "docs/reference.html")
+
+
+@app.get("/site.css")
+def site_css():
+    return FileResponse(BASE / "docs/site.css")
+
+
+@app.get("/site.js")
+def site_js():
+    return FileResponse(BASE / "docs/site.js")
+
+
+@app.get("/demo")
 def home(request: Request):
     return templates.TemplateResponse(request, "index.html",
                                       {"documents": app.state.library.list()})

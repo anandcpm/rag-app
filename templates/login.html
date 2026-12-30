@@ -7,7 +7,7 @@ form{width:min(82vw,320px);padding:32px;background:white;border:1px solid #dedfd
 input,button{display:block;width:100%;box-sizing:border-box;padding:12px;margin:8px 0 18px;border:1px solid #acbab5;border-radius:8px;font:inherit}
 button{cursor:pointer;background:#13584d;color:white}output{color:#932c20}
 </style>
-<form method="post"><strong>rag-app</strong><h1>Shared library</h1>
+<form method="post"><a href="/" style="color:inherit;font-weight:700">rag-app</a><h1>Demo: Ask_FAQ</h1>
 <label>Password<input type="password" required autocomplete="current-password" id="password" maxlength="1024"></label>
 <button>Sign in</button><output aria-live="polite"></output></form>
 <script>
@@ -16,7 +16,7 @@ document.querySelector('form').onsubmit=async e=>{
  const output=document.querySelector('output');
  try {
    const response=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json','X-RAG-Request':'1'},body:JSON.stringify({password:document.querySelector('input').value})});
-   if(response.ok) location.replace('/');
+   if(response.ok) location.replace('/demo');
    else output.textContent=(await response.json()).detail;
  } catch {output.textContent='Unable to connect. Try again.'}
 };
