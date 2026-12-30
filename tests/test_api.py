@@ -62,7 +62,7 @@ def test_missing_or_malformed_body_is_400(api, content):
 def test_internal_failure_is_500_without_details(api, monkeypatch, error):
     def fail(*args, **kwargs):
         raise error("secret detail")
-    monkeypatch.setattr(rag_core, "_generate_answer", fail)
+    monkeypatch.setattr(app.state.rag, "generate", fail)
     response = api.post("/ask", json={"question": "PTO?"})
     assert (response.status_code, response.json()) == (500, {"detail": "Internal error"})
 

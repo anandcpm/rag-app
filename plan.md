@@ -2,7 +2,7 @@
 
 Build one password-protected web app for asking questions about a shared collection of Markdown and text files. Anyone with the password can read, upload and delete documents and use the shared OpenAI budget. Share access only with trusted people.
 
-The starting point is the [local rag-api implementation](docs/rag-api-plan.md). Its existing tag v1.0.0 belongs to that history. The phases below are planned work. Keep the app on loopback until the access controls pass their tests.
+The starting point is the [local rag-api implementation](docs/rag-api-plan.md). Its existing tag v1.0.0 belongs to that history. Phase 1 is implemented. Phases 2–6 are planned. Keep the app on loopback until the access controls pass their tests.
 
 Use one pull request per phase. Keep the offline test suite green with mocked OpenAI calls and temporary storage. Update the README and configuration examples as behavior changes.
 
