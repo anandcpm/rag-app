@@ -9,14 +9,13 @@ Sign in with one shared password to ask questions about FAQs and uploaded docume
 | `rag_core.py` | FAQ ingestion, OpenAI calls, service construction and CLI |
 | `vector_store.py` | Persistent Chroma FAQ index and cosine search |
 | `api_server.py` | FastAPI wrapper: `GET /health`, `POST /ask`, validation, status codes |
-| `faqs/` | Sample corpus |
+| `faqs/` | Built-in FAQs and optional upload examples in `faqs/samples/` |
 | `tests/` | Offline tests; they never call OpenAI |
 | [rag-app roadmap](plan.md) | Planned web application and deployment |
-| [Original rag-api plan](docs/rag-api-plan.md) | Requirements and implementation history |
-| `postman_collection.json` | Live API tests for Postman: import it, start the server, run the collection |
-| `walkthrough.html` | Historical walkthrough of the original in-memory implementation |
+| `postman_collection.json` | Live API tests for Postman: defaults to Railway |
 
 See the [Railway deployment and recovery guide](docs/railway.md) for the hosted configuration.
+
 ## Architecture site
 
 Start the app using Docker or the local commands below. The overview at
@@ -83,7 +82,7 @@ curl -s -b "$jar" -H 'X-RAG-Request: 1' -X POST http://127.0.0.1:8000/ask -H 'Co
 # {"answer":"Use the reset link on the login page. [faq_auth.md]","sources":["faq_auth.md","faq_sso.md"]}
 ```
 
-Open /login in the browser. All users share access. Sessions expire after SESSION_MAX_AGE seconds (default 86400) or restart. Run one worker. Set an independent random SESSION_SECRET (32+ characters) and Argon2id APP_PASSWORD_HASH. Keep both private. Restart after rotation. Set APP_ENV=local only on loopback. Leave cross-origin access disabled. All writes require X-RAG-Request: 1. Global limits per minute are 10 login attempts and 30 paid requests. Postman users should set a local secret variable named `password`, run Sign in first and keep cookies enabled.
+Open /login in the browser. All users share access. Sessions expire after SESSION_MAX_AGE seconds (default 86400) or restart. Run one worker. Set an independent random SESSION_SECRET (32+ characters) and Argon2id APP_PASSWORD_HASH. Keep both private. Restart after rotation. Set APP_ENV=local only on loopback. Leave cross-origin access disabled. All writes require X-RAG-Request: 1. Global limits per minute are 10 login attempts and 30 paid requests. The Postman collection defaults to Railway. Set a local secret variable named `password` for the target server, run Sign in first and keep cookies enabled. For local testing, override `baseUrl` with `http://127.0.0.1:8000` and use the local password.
 
 Without the server: `python rag_core.py`. Tests: `pip install -r requirements-dev.txt && pytest`.
 
@@ -187,25 +186,10 @@ All from environment variables. The app refuses to start without `OPENAI_API_KEY
 | Embedded Chroma | Reuses stored embeddings across restarts | Single process, full ranking for the small FAQ corpus |
 | Add a chunk from a second file when the top 4 share one | Meets the two-source rule without losing a better match | That file may be only loosely related |
 | Cited files first in `sources` | Shows what supports the answer; invented filenames are ignored | An "I don't know" answer still lists two files |
-| Explicit import | Startup needs no embedding request | Reimport after editing FAQs |
+| Explicit import | Unchanged FAQs reuse stored embeddings | Reimport locally after edits. Railway syncs FAQs at startup. |
 | Bad input returns 400, not FastAPI's 422 | The brief asks for 400 | Automatic API docs are disabled |
-| Newer default models than the starter | [OpenAI lists](https://developers.openai.com/api/docs/deprecations) `gpt-3.5-turbo` as shut down on 2026-10-23 | |
 
 **Extras.** Model calls have a timeout and retries. The log has one line per question with the time taken and the similarity scores, but not the question text, which may be personal.
-
-## Results
-
-Historical results from the original in-memory implementation.
-
-| Question | Answer (shortened) | `sources` | Top score |
-|---|---|---|---|
-| How do I reset my password? | Use the reset link on the login page | auth, sso | 0.67 |
-| I can't log in, I forgot my credentials | Use the reset link | auth, sso | 0.47 |
-| How do I enable SSO? | Contact your admin | sso, auth | 0.79 |
-| PTO policy and notice? | Unlimited, 15-day minimum, 2 weeks' notice except emergencies | employee, sso | 0.65 |
-| Equity vested after 3 years? | 55% | employee, sso | 0.61 |
-| Dress code? | I don't know based on the FAQs | employee, sso | 0.26 |
-| Capital of France? | I don't know based on the FAQs | auth, employee | 0.07 |
 
 ## Scaling this up
 
@@ -215,4 +199,4 @@ Roughly in the order the need would appear:
 2. **Similarity floor:** skip the model call when nothing scores well. The results above suggest a cut-off between 0.26 and 0.47, but that needs more data.
 3. **Bounded retrieval:** fetch ranked hits in batches for larger corpora.
 4. **Hybrid search and reranking:** once there are enough documents for near-misses to matter.
-5. **Service concerns:** authentication, rate limits, and metrics before exposing it beyond one machine.
+5. **Monitoring:** track latency and failed requests across the web, REST and MCP interfaces.

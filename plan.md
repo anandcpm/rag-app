@@ -2,7 +2,7 @@
 
 Build one password-protected web app for asking questions about a shared collection of Markdown and text files. Anyone with the password can read, upload and delete documents and use the shared OpenAI budget. Share access only with trusted people.
 
-The starting point is the [local rag-api implementation](docs/rag-api-plan.md). Its existing tag v1.0.0 belongs to that history. Phases 1–5 are deployed for the Railway demo. Phase 6 is in progress.
+The Railway demo includes the web interface, REST API and read-only MCP tools. The remaining Phase 6 check is a live connection from ChatGPT.
 
 Use one pull request per phase. Keep the offline test suite green with mocked OpenAI calls and temporary storage. Update the README and configuration examples as behavior changes.
 
@@ -41,14 +41,14 @@ Use one pull request per phase. Keep the offline test suite green with mocked Op
 
 ## 5. Deploy the web MVP to Railway
 
-Deployed via Railway CLI. Live HTTPS, login, upload, citations, logout and redeployment persistence verified. Isolated Docker restore passed. Production backup and restore remain pending because Hobby rejected native backups. See the [runbook](docs/railway.md).
+Railway deploys from GitHub main. Live HTTPS, login, upload, citations, logout and redeployment persistence verified. Isolated Docker restore passed. The demo skips the hosted backup drill. See the [runbook](docs/railway.md).
 
 - Build a Docker image and run one Uvicorn worker on 0.0.0.0 using Railway's PORT. Use one replica for the embedded Chroma writer.
 - Mount a persistent volume at /data. Set CHROMA_PATH=/data/chroma and UPLOAD_PATH=/data/uploads. Keep local development paths separate and out of Git.
 - Configure HTTPS, health checks, secrets, upload limits and spending alerts. Document password and session-secret rotation, volume backups, restore and rollback. Keep document data out of the image.
 - Smoke-test login, upload, ask, citation, logout and unauthorized access. Redeploy and verify the uploaded document is searchable without re-indexing. Restore a backup into an isolated environment.
 
-**Release gate** is a working HTTPS app with verified persistence and recovery. MCP is outside this release.
+The demo is online with verified persistence across redeployments.
 
 ## 6. Connect ChatGPT with read-only MCP tools
 

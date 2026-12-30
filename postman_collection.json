@@ -1,13 +1,13 @@
 {
   "info": {
     "name": "RAG API test scenarios",
-    "description": "Tests for the local FAQ RAG API. Start the server first. Requests in the Questions folder each make a small paid OpenAI call; the others cost nothing.\n\nAnswers are checked for key facts and citations, not exact wording, because the model's phrasing varies.",
+    "description": "Tests for rag-app on Railway. Set the password in a local Postman environment, run Sign in first and keep cookies enabled. To test locally, override baseUrl with http://127.0.0.1:8000 and use the local password. Requests in the Questions folder each make a small paid OpenAI call; the others cost nothing.\n\nAnswers are checked for key facts and citations, not exact wording, because the model's phrasing varies.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://127.0.0.1:8000"
+      "value": "https://rag-app-production-5a08a954.up.railway.app"
     }
   ],
   "item": [
