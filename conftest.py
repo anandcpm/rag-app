@@ -42,6 +42,6 @@ class FakeClient:
 def fake(monkeypatch):
     client = FakeClient()
     monkeypatch.setattr(rag_core, "client", client)
-    for name, empty in (("_CHUNKS", []), ("_SOURCES", []), ("_CHUNK_EMBEDS", None)):
-        monkeypatch.setattr(rag_core, name, empty)
-    return client
+    rag_core._default_service.cache_clear()
+    yield client
+    rag_core._default_service.cache_clear()

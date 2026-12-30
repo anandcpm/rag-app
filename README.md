@@ -4,7 +4,8 @@ Answers questions from a small set of markdown FAQs, cites the source files, and
 
 | File | Role |
 |---|---|
-| `rag_core.py` | RAG core: chunk, embed, retrieve, generate, cite |
+| `rag_service.py` | Shared search and answer flow, retrieval interface and citations |
+| `rag_core.py` | FAQ ingestion, OpenAI calls, NumPy retrieval, service construction and CLI |
 | `api_server.py` | FastAPI wrapper: `GET /health`, `POST /ask`, validation, status codes |
 | `faqs/` | Sample corpus |
 | `tests/` | Offline tests; they never call OpenAI |
@@ -39,6 +40,24 @@ curl -s -X POST http://127.0.0.1:8000/ask -H 'Content-Type: application/json' \
 ```
 
 Without the server: `python rag_core.py`. Tests: `pip install -r requirements-dev.txt && pytest`.
+
+## Python service
+
+With the same environment as the CLI, build one service and reuse it across questions:
+
+```python
+from rag_core import build_service
+
+service = build_service()
+hits = service.search("How do I reset my password?", top_k=2)
+result = service.ask("How do I reset my password?")
+```
+
+Building the service embeds the FAQ corpus in memory. Each search embeds the
+question and returns ranked hits with text, source and cosine score. It may add
+a hit beyond `top_k` to cover a second file. Only `ask` calls the chat model.
+FastAPI builds its service at startup. The CLI and existing `ask_faq_core`
+callers build theirs on first use.
 
 ## API
 

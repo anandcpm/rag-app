@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 import rag_core
+from rag_service import _pick_sources
 
 
 def files_in(prompt):
@@ -47,11 +48,11 @@ def test_result_has_exact_keys_and_cited_file_first(fake):
 
 def test_every_cited_file_is_listed():
     names = ["a.md", "b.md", "c.md"]
-    assert rag_core._pick_sources("x [a.md] [b.md] [c.md]", names) == names
+    assert _pick_sources("x [a.md] [b.md] [c.md]", names) == names
 
 
 def test_cited_file_that_was_not_retrieved_is_ignored():
-    assert rag_core._pick_sources("x [made_up.md]", ["a.md", "b.md", "c.md"]) == ["a.md", "b.md"]
+    assert _pick_sources("x [made_up.md]", ["a.md", "b.md", "c.md"]) == ["a.md", "b.md"]
 
 
 def test_single_file_corpus_returns_one_source(fake, monkeypatch, tmp_path):
@@ -72,7 +73,7 @@ def test_empty_corpus_empty_question_and_empty_answer_are_errors(fake, monkeypat
     fake.answer = ""
     with pytest.raises(RuntimeError, match="empty answer"):
         rag_core.ask_faq_core("reset password")
-    monkeypatch.setattr(rag_core, "_CHUNK_EMBEDS", None)
+    rag_core._default_service.cache_clear()
     monkeypatch.setattr(rag_core, "FAQ_DIR", str(tmp_path))
     with pytest.raises(RuntimeError, match="No FAQ content"):
         rag_core.ask_faq_core("reset password")

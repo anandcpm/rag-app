@@ -3,12 +3,14 @@ import re
 import json
 import logging
 import textwrap
-import time
+from functools import lru_cache
 from typing import Dict, List, Tuple
 from pathlib import Path
 
 import numpy as np
 from openai import OpenAI
+
+from rag_service import Hit, MIN_SOURCES, RAGService
 
 # --- Config ---
 FAQ_DIR = os.getenv("FAQ_DIR", str(Path(__file__).parent / "faqs"))
@@ -18,7 +20,6 @@ CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "200"))
 TOP_K_DEFAULT = int(os.getenv("TOP_K_DEFAULT", "4"))
 OPENAI_TIMEOUT = float(os.getenv("OPENAI_TIMEOUT", "20"))  # seconds per attempt
 OPENAI_MAX_RETRIES = int(os.getenv("OPENAI_MAX_RETRIES", "2"))  # the SDK backs off between attempts
-MIN_SOURCES = 2  # cite at least this many distinct files when the corpus has them
 
 log = logging.getLogger("rag")
 
@@ -27,11 +28,6 @@ _API_KEY = os.getenv("OPENAI_API_KEY")
 if not _API_KEY:
     raise RuntimeError("OPENAI_API_KEY is not set")
 client = OpenAI(api_key=_API_KEY, timeout=OPENAI_TIMEOUT, max_retries=OPENAI_MAX_RETRIES)
-
-# The index: parallel lists plus one matrix row per chunk (filled by _preload)
-_CHUNKS: List[str] = []
-_SOURCES: List[str] = []
-_CHUNK_EMBEDS: np.ndarray | None = None  # shape: (N, d), unit-length rows
 
 # ---------------- Core utilities ----------------
 def _chunk_text(text: str, size: int = CHUNK_SIZE) -> List[str]:
@@ -100,24 +96,28 @@ def _embed_query(q: str) -> np.ndarray:
     """Embed the query; return a (d,) float32 unit vector."""
     return _embed_texts([q])[0]
 
-def _retrieve(q_emb: np.ndarray, top_k: int) -> List[int]:
-    """Return chunk indices, best match first: the top_k, plus source backfill.
+class NumPyRetriever:
+    """In-memory FAQ index. Document and query vectors have unit length."""
 
-    If the top_k chunks cover fewer than MIN_SOURCES files, the best chunk from
-    the next file is added. It is added, not swapped in, so meeting the citation
-    rule never costs the model a more relevant chunk.
-    """
-    sims = _CHUNK_EMBEDS @ q_emb  # cosine similarity, as all vectors are unit length
-    ranked = np.argsort(-sims, kind="stable").tolist()
-    picked = ranked[:top_k]
-    files = {_SOURCES[i] for i in picked}
-    for i in ranked[top_k:]:
-        if len(files) >= MIN_SOURCES:
-            break
-        if _SOURCES[i] not in files:
-            picked.append(i)
-            files.add(_SOURCES[i])
-    return picked
+    def __init__(self, chunks: List[str], sources: List[str]):
+        self.chunks = chunks
+        self.sources = sources
+        self.embeddings = _embed_texts(chunks)
+
+    def search(self, question: str, top_k: int) -> List[Hit]:
+        scores = self.embeddings @ _embed_query(question)
+        ranked = np.argsort(-scores, kind="stable").tolist()
+        picked = ranked[:top_k]
+        # Backfill distinct sources without displacing a higher-ranked chunk.
+        files = {self.sources[i] for i in picked}
+        for i in ranked[top_k:]:
+            if len(files) >= MIN_SOURCES:
+                break
+            if self.sources[i] not in files:
+                picked.append(i)
+                files.add(self.sources[i])
+        return [Hit(self.chunks[i], self.sources[i], float(scores[i])) for i in picked]
+
 
 SYSTEM_PROMPT = """Answer the question using only the FAQ excerpts in the context.
 - Cite the file each fact comes from in square brackets, e.g. [faq_example.md].
@@ -140,49 +140,28 @@ def _generate_answer(context: str, question: str) -> str:
         raise RuntimeError("The chat model returned an empty answer")
     return answer
 
-def _pick_sources(answer: str, retrieved: List[str]) -> List[str]:
-    """Return the files the answer cites, topped up to MIN_SOURCES with the next best."""
-    cited = [name for name in retrieved if name in answer]
-    others = [name for name in retrieved if name not in cited]
-    return cited + others[:max(0, MIN_SOURCES - len(cited))]
 
-# ---------------- Public API ----------------
-def ask_faq_core(question: str, top_k: int = TOP_K_DEFAULT) -> Dict[str, object]:
-    q = (question or "").strip()
-    if not q:
-        raise ValueError("question is required")
-    if top_k <= 0:
-        top_k = TOP_K_DEFAULT
-
-    if _CHUNK_EMBEDS is None:
-        _preload()
-
-    start = time.perf_counter()
-    q_emb = _embed_query(q)
-    top_idx = _retrieve(q_emb, top_k)
-    context = "\n\n".join(f"From {_SOURCES[i]}:\n{_CHUNKS[i]}" for i in top_idx)
-    answer = _generate_answer(context, q)
-    retrieved = list(dict.fromkeys(_SOURCES[i] for i in top_idx))  # distinct, best first
-    # Log scores, not the question: questions may contain personal details.
-    hits = [f"{_SOURCES[i]}:{_CHUNK_EMBEDS[i] @ q_emb:.2f}" for i in top_idx]
-    log.info("answered in %.1fs, hits=%s", time.perf_counter() - start, hits)
-    return {"answer": answer, "sources": _pick_sources(answer, retrieved)}
-
-# ---------------- Module preload ----------------
-def _preload() -> None:
-    """Build the index: load and chunk the FAQs, embed them, assign the globals.
-
-    The API calls this at startup; the CLI reaches it on first use. It does not
-    run at import, so importing this module (as the tests do) stays offline.
-    """
-    global _CHUNKS, _SOURCES, _CHUNK_EMBEDS
+def build_service() -> RAGService:
+    """Build once at API startup or on first use by the CLI."""
     chunks, sources = _load_and_chunk_faqs(FAQ_DIR)
     if not chunks:
         raise RuntimeError(f"No FAQ content found in {FAQ_DIR}")
-    embeds = _embed_texts(chunks)
-    _CHUNKS, _SOURCES = chunks, sources
-    _CHUNK_EMBEDS = embeds  # last, because it marks the index as ready
+    retriever = NumPyRetriever(chunks, sources)
     log.info("indexed %d chunks from %d files", len(chunks), len(set(sources)))
+    return RAGService(retriever, _generate_answer, TOP_K_DEFAULT)
+
+
+@lru_cache(maxsize=1)
+def _default_service() -> RAGService:
+    return build_service()
+
+
+def ask_faq_core(question: str, top_k: int = TOP_K_DEFAULT) -> Dict[str, object]:
+    """Compatibility entry point for existing Python callers and the CLI."""
+    if not (question or "").strip():
+        raise ValueError("question is required")
+    return _default_service().ask(question, top_k)
+
 
 # ---------------- Optional CLI runner ----------------
 def main_cli():

@@ -16,10 +16,10 @@ log = logging.getLogger("api")
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(application: FastAPI):
     # Build the index before accepting requests, so a bad key or an empty FAQ
     # directory stops the server at startup instead of failing every /ask.
-    rag_core._preload()
+    application.state.rag = rag_core.build_service()
     yield
 
 
@@ -58,9 +58,9 @@ def health():
 
 
 @app.post("/ask", response_model=AskResponse)
-def ask(body: AskBody):
+def ask(body: AskBody, request: Request):
     try:
-        return rag_core.ask_faq_core(body.question, top_k=body.top_k)
+        return request.app.state.rag.ask(body.question, top_k=body.top_k)
     except Exception:
         # Input is already validated, so anything raised here is our fault, not
         # the caller's. Log the details; don't leak them.
