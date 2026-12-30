@@ -15,6 +15,33 @@ Sign in with one shared password to ask questions about FAQs and uploaded docume
 | `postman_collection.json` | Live API tests for Postman: import it, start the server, run the collection |
 | `walkthrough.html` | Historical walkthrough of the original in-memory implementation |
 
+## Local Docker run
+
+Use Docker Compose 2.30+ and a local `.env` containing APP_PASSWORD_HASH
+and SESSION_SECRET as raw, unquoted values. Generate them using the Python
+commands below. Export OPENAI_API_KEY in your shell or supply it through
+Compose's `--env-file` option. Never commit secrets.
+
+```sh
+docker compose build web
+docker compose run --rm web python rag_core.py import-faqs
+docker compose up -d --wait
+docker compose ps
+```
+
+Open http://127.0.0.1:8000/ and use your shared password. Compose binds
+only to loopback and uses HTTP cookies locally. A named volume stores both
+Chroma and uploads under /data. Stop with `docker compose down` and resume
+with `docker compose up -d --wait`. Keep the volume. Stop the service before
+running an import. Rebuild the image after changing bundled FAQ files.
+
+For an isolated test run without API credentials or a live model:
+
+```sh
+docker build --target test -t rag-app:local-test .
+docker run --rm --network none rag-app:local-test
+```
+
 ## Quick start
 
 Needs Python 3.10 or newer (macOS ships 3.9; check with `python3 --version`).

@@ -1,0 +1,15 @@
+services:
+  web:
+    build: .
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      APP_ENV: local
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY before starting Docker}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - library:/data
+volumes:
+  library:
