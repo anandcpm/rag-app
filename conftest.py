@@ -39,9 +39,16 @@ class FakeClient:
 
 
 @pytest.fixture
-def fake(monkeypatch):
+def offline(monkeypatch, tmp_path):
+    monkeypatch.setattr(rag_core, "CHROMA_PATH", str(tmp_path / "chroma"))
     client = FakeClient()
     monkeypatch.setattr(rag_core, "client", client)
     rag_core._default_service.cache_clear()
     yield client
     rag_core._default_service.cache_clear()
+
+
+@pytest.fixture
+def fake(offline):
+    rag_core.import_faqs()
+    return offline

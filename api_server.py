@@ -17,10 +17,11 @@ log = logging.getLogger("api")
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    # Build the index before accepting requests, so a bad key or an empty FAQ
-    # directory stops the server at startup instead of failing every /ask.
-    application.state.rag = rag_core.build_service()
-    yield
+    # Refuse to serve an absent or incompatible index.
+    index = rag_core.open_index()
+    with index.client:
+        application.state.rag = rag_core.build_service(index)
+        yield
 
 
 app = FastAPI(title="FAQ RAG API", version="1.0.0", lifespan=lifespan)

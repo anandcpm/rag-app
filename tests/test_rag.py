@@ -55,9 +55,10 @@ def test_cited_file_that_was_not_retrieved_is_ignored():
     assert _pick_sources("x [made_up.md]", ["a.md", "b.md", "c.md"]) == ["a.md", "b.md"]
 
 
-def test_single_file_corpus_returns_one_source(fake, monkeypatch, tmp_path):
+def test_single_file_corpus_returns_one_source(offline, monkeypatch, tmp_path):
     (tmp_path / "only.md").write_text("Q: PTO?\nA: Yes.\n")
     monkeypatch.setattr(rag_core, "FAQ_DIR", str(tmp_path))
+    rag_core.import_faqs()
     assert rag_core.ask_faq_core("PTO?")["sources"] == ["only.md"]
 
 
@@ -76,4 +77,4 @@ def test_empty_corpus_empty_question_and_empty_answer_are_errors(fake, monkeypat
     rag_core._default_service.cache_clear()
     monkeypatch.setattr(rag_core, "FAQ_DIR", str(tmp_path))
     with pytest.raises(RuntimeError, match="No FAQ content"):
-        rag_core.ask_faq_core("reset password")
+        rag_core.import_faqs()

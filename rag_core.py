@@ -1,3 +1,4 @@
+import argparse
 import os
 import re
 import json
@@ -10,9 +11,11 @@ from pathlib import Path
 import numpy as np
 from openai import OpenAI
 
-from rag_service import Hit, MIN_SOURCES, RAGService
+from rag_service import RAGService
+from vector_store import FAQIndex, ChromaRetriever
 
 # --- Config ---
+CHROMA_PATH = os.getenv("CHROMA_PATH", str(Path(__file__).parent / "data/chroma"))
 FAQ_DIR = os.getenv("FAQ_DIR", str(Path(__file__).parent / "faqs"))
 EMBED_MODEL = os.getenv("EMBED_MODEL", "text-embedding-3-small")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-6-luna")
@@ -81,7 +84,7 @@ def _load_and_chunk_faqs(faq_dir: str) -> Tuple[List[str], List[str]]:
         title, entries = _split_entries(path.read_text(encoding="utf-8"))
         for question, answer in entries:
             header = " | ".join(part for part in (title, question) if part)
-            for piece in _chunk_text(answer):
+            for piece in _chunk_text(answer, CHUNK_SIZE):
                 chunks.append(f"{header}\n{piece}".strip())
                 sources.append(path.name)
     return chunks, sources
@@ -95,29 +98,6 @@ def _embed_texts(texts: List[str]) -> np.ndarray:
 def _embed_query(q: str) -> np.ndarray:
     """Embed the query; return a (d,) float32 unit vector."""
     return _embed_texts([q])[0]
-
-class NumPyRetriever:
-    """In-memory FAQ index. Document and query vectors have unit length."""
-
-    def __init__(self, chunks: List[str], sources: List[str]):
-        self.chunks = chunks
-        self.sources = sources
-        self.embeddings = _embed_texts(chunks)
-
-    def search(self, question: str, top_k: int) -> List[Hit]:
-        scores = self.embeddings @ _embed_query(question)
-        ranked = np.argsort(-scores, kind="stable").tolist()
-        picked = ranked[:top_k]
-        # Backfill distinct sources without displacing a higher-ranked chunk.
-        files = {self.sources[i] for i in picked}
-        for i in ranked[top_k:]:
-            if len(files) >= MIN_SOURCES:
-                break
-            if self.sources[i] not in files:
-                picked.append(i)
-                files.add(self.sources[i])
-        return [Hit(self.chunks[i], self.sources[i], float(scores[i])) for i in picked]
-
 
 SYSTEM_PROMPT = """Answer the question using only the FAQ excerpts in the context.
 - Cite the file each fact comes from in square brackets, e.g. [faq_example.md].
@@ -141,13 +121,27 @@ def _generate_answer(context: str, question: str) -> str:
     return answer
 
 
-def build_service() -> RAGService:
-    """Build once at API startup or on first use by the CLI."""
+def open_index() -> FAQIndex:
+    return FAQIndex(CHROMA_PATH, EMBED_MODEL, CHUNK_SIZE)
+
+
+def import_faqs(rebuild: bool = False) -> int:
     chunks, sources = _load_and_chunk_faqs(FAQ_DIR)
-    if not chunks:
-        raise RuntimeError(f"No FAQ content found in {FAQ_DIR}")
-    retriever = NumPyRetriever(chunks, sources)
-    log.info("indexed %d chunks from %d files", len(chunks), len(set(sources)))
+    index = open_index()
+    try:
+        return index.import_faqs(chunks, sources, _embed_texts, rebuild)
+    finally:
+        index.client.close()
+
+
+def build_service(index: FAQIndex | None = None) -> RAGService:
+    store = index or open_index()
+    try:
+        retriever = ChromaRetriever(store, _embed_query)
+    except Exception:
+        if index is None:
+            store.client.close()
+        raise
     return RAGService(retriever, _generate_answer, TOP_K_DEFAULT)
 
 
@@ -169,4 +163,12 @@ def main_cli():
     print(json.dumps(ask_faq_core(q), indent=2))
 
 if __name__ == "__main__":
-    main_cli()
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command")
+    importer = commands.add_parser("import-faqs")
+    importer.add_argument("--rebuild", action="store_true")
+    args = parser.parse_args()
+    if args.command == "import-faqs":
+        print(f"Indexed {import_faqs(args.rebuild)} new or updated chunks.")
+    else:
+        main_cli()
