@@ -12,6 +12,23 @@
   ],
   "item": [
     {
+      "name": "Sign in with local password variable",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"password\":\"{{password}}\"}"
+        }
+      }
+    },
+    {
       "name": "1. Service is up",
       "item": [
         {
@@ -554,6 +571,17 @@
           "response": []
         }
       ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.request.headers.upsert({key:\"X-RAG-Request\",value:\"1\"});"
+        ]
+      }
     }
   ]
 }

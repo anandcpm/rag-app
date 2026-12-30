@@ -27,7 +27,10 @@ export OPENAI_API_KEY=sk-...
 
 python rag_core.py import-faqs
 
-# Loopback only: there is no authentication.
+# For loopback HTTP only. Otherwise cookies require HTTPS.
+export APP_ENV=local
+export SESSION_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')
+export APP_PASSWORD_HASH=$(python -c 'import getpass,argon2; print(argon2.PasswordHasher().hash(getpass.getpass("Choose shared password: ")))')
 uvicorn api_server:app --host 127.0.0.1 --port 8000
 ```
 
@@ -37,10 +40,15 @@ To keep the key in a file, put `OPENAI_API_KEY=sk-...` in `.env` (ignored by Git
 curl -s http://127.0.0.1:8000/health
 # {"status":"ok"}
 
-curl -s -X POST http://127.0.0.1:8000/ask -H 'Content-Type: application/json' \
+# Sign in and reuse a private temporary cookie jar.
+jar=$(mktemp)
+python -c 'import getpass,json; print(json.dumps({"password":getpass.getpass()}))' | curl -s -c "$jar" -H 'X-RAG-Request: 1' -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8000/login
+curl -s -b "$jar" -H 'X-RAG-Request: 1' -X POST http://127.0.0.1:8000/ask -H 'Content-Type: application/json' \
   -d '{"question":"How do I reset my password?","top_k":4}'
 # {"answer":"Use the reset link on the login page. [faq_auth.md]","sources":["faq_auth.md","faq_sso.md"]}
 ```
+
+Open /login in the browser. All users share access. Sessions expire after SESSION_MAX_AGE seconds (default 86400) or restart. Run one worker. Set an independent random SESSION_SECRET (32+ characters) and Argon2id APP_PASSWORD_HASH. Keep both private. Restart after rotation. Set APP_ENV=local only on loopback. Leave cross-origin access disabled. All writes require X-RAG-Request: 1. Global limits per minute are 10 login attempts and 30 paid requests. Postman users should set a local secret variable named `password`, run Sign in first and keep cookies enabled.
 
 Without the server: `python rag_core.py`. Tests: `pip install -r requirements-dev.txt && pytest`.
 
@@ -119,7 +127,7 @@ All from environment variables. The app refuses to start without `OPENAI_API_KEY
 | Add a chunk from a second file when the top 4 share one | Meets the two-source rule without losing a better match | That file may be only loosely related |
 | Cited files first in `sources` | Shows what supports the answer; invented filenames are ignored | An "I don't know" answer still lists two files |
 | Explicit import | Startup needs no embedding request | Reimport after editing FAQs |
-| Bad input returns 400, not FastAPI's 422 | The brief asks for 400 | The generated `/docs` page still mentions 422 |
+| Bad input returns 400, not FastAPI's 422 | The brief asks for 400 | Automatic API docs are disabled |
 | Newer default models than the starter | [OpenAI lists](https://developers.openai.com/api/docs/deprecations) `gpt-3.5-turbo` as shut down on 2026-10-23 | |
 
 **Extras.** Model calls have a timeout and retries. The log has one line per question with the time taken and the similarity scores, but not the question text, which may be personal.

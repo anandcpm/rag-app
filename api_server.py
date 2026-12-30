@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+import auth
 import rag_core
 
 # Libraries log at WARNING, the RAG core at INFO: one line per question, not per HTTP call.
@@ -17,6 +18,7 @@ log = logging.getLogger("api")
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    application.state.auth = auth.Auth()
     # Refuse to serve an absent or incompatible index.
     index = rag_core.open_index()
     with index.client:
@@ -24,7 +26,16 @@ async def lifespan(application: FastAPI):
         yield
 
 
-app = FastAPI(title="FAQ RAG API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="FAQ RAG API", version="1.0.0", lifespan=lifespan, openapi_url=None)
+app.middleware("http")(auth.protect)
+app.get("/login")(auth.login_page)
+app.post("/login")(auth.login)
+app.post("/logout")(auth.logout)
+
+
+@app.get("/")
+def home():
+    return {"status": "signed in"}
 
 
 class AskBody(BaseModel):
@@ -65,5 +76,5 @@ def ask(body: AskBody, request: Request):
     except Exception:
         # Input is already validated, so anything raised here is our fault, not
         # the caller's. Log the details; don't leak them.
-        log.exception("/ask failed")
+        log.error("/ask failed")
         raise HTTPException(status_code=500, detail="Internal error")
