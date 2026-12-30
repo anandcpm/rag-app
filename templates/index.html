@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"historyCacheSize":0}'>
+<title>Shared library · rag-app</title>
+<script src="/static/htmx.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1180px;padding:0 5%;background:#f6f6ef;color:#183831;font:16px/1.5 system-ui}
+header,.row,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:23px 0;border-bottom:1px solid #cdd6ce}header strong{font-size:22px;letter-spacing:-1px}
+main{display:grid;grid-template-columns:minmax(245px,1fr) minmax(0,2fr);gap:6%;margin-top:48px}
+aside,article{overflow-wrap:anywhere}h1{font:normal clamp(32px,4vw,48px)/1.15 Georgia;margin:10px 0 24px}
+h2{font-size:20px;line-height:1.3}small{color:#486760;font:600 11px system-ui;letter-spacing:1.4px}
+.row{border-top:1px solid #d7ded4;padding:14px 0;font-size:14px}.row span{min-width:0}
+button,input::file-selector-button{background:#13584d;color:white;border:0;border-radius:8px;cursor:pointer;padding:11px 20px;font:600 14px system-ui}
+.plain{background:none;color:#175448;padding:5px}button:hover{filter:brightness(.8);text-decoration:underline}
+form{background:white;border:1px solid #d5ddd3;border-radius:15px;padding:16px;margin:15px 0 24px}
+input{max-width:100%;margin-bottom:12px}input::file-selector-button{background:#e8f2eb;color:#13584d;padding:7px}
+textarea{width:100%;border:0;resize:vertical;background:white;color:inherit;font:inherit;margin-bottom:10px}
+article{margin-top:32px}article p{white-space:pre-wrap;font-size:18px}#error{color:#912914}
+.htmx-indicator{display:none}.htmx-request .htmx-indicator{display:inline}
+@media(max-width:740px){main{display:flex;flex-direction:column-reverse;gap:18px;margin:22px 0}}
+</style></head>
+<body hx-headers='{"X-RAG-Request":"1"}'>
+<header><strong>rag-app</strong><button class="plain" id="logout">Sign out</button></header>
+<p role="alert" id="error"></p>
+<main>
+<aside><h2>Shared documents</h2>
+<form hx-post="/documents" hx-encoding="multipart/form-data" hx-target="#files" hx-disabled-elt="find button">
+<input type="file" name="file" required accept=".md,.txt" aria-label="Choose a document">
+<div class="bar"><small>MD / TXT · 64 KiB</small><button>Upload</button></div>
+<span class="htmx-indicator">Indexing…</span></form>
+<div id="files">{% include "documents.html" %}</div>
+<button class="plain" hx-get="/documents" hx-target="#files">Refresh list</button></aside>
+<section><small>SHARED LIBRARY</small><h1>Ask your documents</h1>
+<form hx-post="/answer" hx-target="#result" hx-disabled-elt="find button">
+<textarea name="question" aria-label="Question" rows="3" required maxlength="1000" placeholder="What would you like to know?"></textarea>
+<div class="bar"><span role="status"><span class="htmx-indicator">Searching…</span></span><button>Ask →</button></div></form>
+<article id="result" aria-live="polite"></article></section></main>
+<script>
+const error=document.getElementById('error');
+document.body.addEventListener('htmx:beforeRequest',()=>error.textContent='');
+document.body.addEventListener('htmx:afterRequest',e=>{
+ const {xhr,successful,elt}=e.detail;
+ if(xhr.status===401) return location.replace('/login');
+ if(!successful){
+   error.textContent='Request failed. Please retry.';
+   try{error.textContent=JSON.parse(xhr.responseText).detail || error.textContent}catch{}
+ }else if(elt.hasAttribute('hx-delete')||elt.getAttribute('hx-post')==='/documents'){
+   document.getElementById('result').replaceChildren();
+   if(elt.tagName==='FORM') elt.reset();
+ }
+});
+document.getElementById('logout').onclick=async()=>{
+ const r=await fetch('/logout',{method:'POST',headers:{'X-RAG-Request':'1'}});
+ if(r.ok||r.status===401) location.replace('/login'); else error.textContent='Unable to sign out.';
+};
+</script></body></html>

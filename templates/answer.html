@@ -1,0 +1,7 @@
+<small>YOUR QUESTION</small><h2>{{ question }}</h2>
+{% if cited %}
+<p>{{ answer }}</p>
+<small>CITED FILES</small><ul>{% for name in cited %}<li>{{ name }}</li>{% endfor %}</ul>
+{% else %}
+<p>I couldn't find a cited answer in this library. Try a different question or add a relevant document.</p>
+{% endif %}

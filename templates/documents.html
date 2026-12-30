@@ -1,0 +1,6 @@
+{% for doc in documents %}
+<div class="row"><span>{{ doc.name }}</span>
+{% if doc.imported %}<small>FAQ</small>{% else %}
+<button class="plain" hx-delete="/documents/{{ doc.id }}" hx-confirm="Delete this file and its indexed text for everyone?" hx-target="#files" aria-label="Delete {{ doc.name }}">Delete</button>
+{% endif %}</div>
+{% endfor %}

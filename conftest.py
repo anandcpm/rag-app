@@ -40,6 +40,7 @@ class FakeClient:
 
 @pytest.fixture
 def offline(monkeypatch, tmp_path):
+    monkeypatch.setenv("UPLOAD_PATH", str(tmp_path / "uploads"))
     monkeypatch.setattr(rag_core, "CHROMA_PATH", str(tmp_path / "chroma"))
     client = FakeClient()
     monkeypatch.setattr(rag_core, "client", client)
