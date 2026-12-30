@@ -67,8 +67,7 @@ def test_internal_failure_is_500_without_details(api, monkeypatch, error):
     assert (response.status_code, response.json()) == (500, {"detail": "Internal error"})
 
 
-def test_server_does_not_start_without_faqs(fake, monkeypatch, tmp_path):
-    monkeypatch.setattr(rag_core, "FAQ_DIR", str(tmp_path))
+def test_server_does_not_start_without_faqs(offline):
     with pytest.raises(RuntimeError, match="No FAQ content"):
         with TestClient(app):
             pass

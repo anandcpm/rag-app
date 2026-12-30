@@ -5,14 +5,15 @@ Answers questions from a small set of markdown FAQs, cites the source files, and
 | File | Role |
 |---|---|
 | `rag_service.py` | Shared search and answer flow, retrieval interface and citations |
-| `rag_core.py` | FAQ ingestion, OpenAI calls, NumPy retrieval, service construction and CLI |
+| `rag_core.py` | FAQ ingestion, OpenAI calls, service construction and CLI |
+| `vector_store.py` | Persistent Chroma FAQ index and cosine search |
 | `api_server.py` | FastAPI wrapper: `GET /health`, `POST /ask`, validation, status codes |
 | `faqs/` | Sample corpus |
 | `tests/` | Offline tests; they never call OpenAI |
 | [rag-app roadmap](plan.md) | Planned web application and deployment |
 | [Original rag-api plan](docs/rag-api-plan.md) | Requirements and implementation history |
 | `postman_collection.json` | Live API tests for Postman: import it, start the server, run the collection |
-| `walkthrough.html` | Interactive walkthrough of the architecture and data flow; open it in a browser |
+| `walkthrough.html` | Historical walkthrough of the original in-memory implementation |
 
 ## Quick start
 
@@ -23,6 +24,8 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 export OPENAI_API_KEY=sk-...
+
+python rag_core.py import-faqs
 
 # Loopback only: there is no authentication.
 uvicorn api_server:app --host 127.0.0.1 --port 8000
@@ -41,6 +44,20 @@ curl -s -X POST http://127.0.0.1:8000/ask -H 'Content-Type: application/json' \
 
 Without the server: `python rag_core.py`. Tests: `pip install -r requirements-dev.txt && pytest`.
 
+## Updating the index
+
+Stop the server before importing. Use a single process with one worker.
+Run `python rag_core.py import-faqs` after editing the FAQ directory. The
+import embeds new or changed files and removes obsolete chunks. A repeat
+import of unchanged files makes no embedding calls. An empty source directory
+is rejected to protect the previous index.
+
+Use `python rag_core.py import-faqs --rebuild` after changing embedding models,
+dimensions or chunk settings. This replaces the collection and incurs embedding
+costs for the entire corpus. Keep the source files available for recovery.
+If an import is interrupted, rerun it before starting the server.
+The local index contains text as well as vectors. Keep it out of Git.
+
 ## Python service
 
 With the same environment as the CLI, build one service and reuse it across questions:
@@ -53,7 +70,7 @@ hits = service.search("How do I reset my password?", top_k=2)
 result = service.ask("How do I reset my password?")
 ```
 
-Building the service embeds the FAQ corpus in memory. Each search embeds the
+Building the service opens the existing index without calling OpenAI. Each search embeds the
 question and returns ranked hits with text, source and cosine score. It may add
 a hit beyond `top_k` to cover a second file. Only `ask` calls the chat model.
 FastAPI builds its service at startup. The CLI and existing `ask_faq_core`
@@ -77,6 +94,7 @@ All from environment variables. The app refuses to start without `OPENAI_API_KEY
 |---|---|---|
 | `EMBED_MODEL` | `text-embedding-3-small` | |
 | `LLM_MODEL` | `gpt-6-luna` | |
+| `CHROMA_PATH` | `./data/chroma` | Local persistent index directory |
 | `FAQ_DIR` | `./faqs` | |
 | `CHUNK_SIZE` | `200` | Maximum characters of answer text per chunk |
 | `TOP_K_DEFAULT` | `4` | |
@@ -86,8 +104,8 @@ All from environment variables. The app refuses to start without `OPENAI_API_KEY
 ## How it works
 
 1. **Chunk.** Each file is split into question/answer entries, and each answer into sentence-aligned chunks of up to 200 characters. Every chunk starts with its document title and question.
-2. **Embed.** At startup, all chunks are embedded in one request and kept in memory as a matrix of unit-length rows.
-3. **Retrieve.** The question is embedded the same way. A matrix product gives the cosine similarities, and the top 4 chunks are kept.
+2. **Embed.** Explicit import stores normalized embeddings and chunk metadata in Chroma.
+3. **Retrieve.** The question is embedded the same way. Chroma ranks chunks by cosine distance, and the top 4 chunks are kept.
 4. **Generate.** The model answers only from those chunks, cites filenames inline, or says it doesn't know.
 5. **Cite.** `sources` lists the files the answer cites, topped up to two with the next best retrieved file.
 
@@ -97,10 +115,10 @@ All from environment variables. The app refuses to start without `OPENAI_API_KEY
 |---|---|---|
 | Split by question, then sentence | Plain 200-character slices cut words in half and mix unrelated answers | Assumes FAQ-shaped markdown |
 | Repeat the question on every chunk | The second half of a long answer still names its topic | Full chunks run slightly over 200 characters (longest: 222) |
-| In-memory matrix, no vector database | Exact and instant for 6 chunks, with nothing to deploy | Re-embeds the corpus on every start |
+| Embedded Chroma | Reuses stored embeddings across restarts | Single process, full ranking for the small FAQ corpus |
 | Add a chunk from a second file when the top 4 share one | Meets the two-source rule without losing a better match | That file may be only loosely related |
 | Cited files first in `sources` | Shows what supports the answer; invented filenames are ignored | An "I don't know" answer still lists two files |
-| Index built at startup, not import | A bad key or empty corpus stops the server at once; tests stay offline | Startup needs OpenAI to be reachable |
+| Explicit import | Startup needs no embedding request | Reimport after editing FAQs |
 | Bad input returns 400, not FastAPI's 422 | The brief asks for 400 | The generated `/docs` page still mentions 422 |
 | Newer default models than the starter | [OpenAI lists](https://developers.openai.com/api/docs/deprecations) `gpt-3.5-turbo` as shut down on 2026-10-23 | |
 
@@ -108,7 +126,7 @@ All from environment variables. The app refuses to start without `OPENAI_API_KEY
 
 ## Results
 
-Run live with the default models, once per question.
+Historical results from the original in-memory implementation.
 
 | Question | Answer (shortened) | `sources` | Top score |
 |---|---|---|---|
@@ -126,6 +144,6 @@ Roughly in the order the need would appear:
 
 1. **Evaluation set:** a file of questions with expected sources, run on every change.
 2. **Similarity floor:** skip the model call when nothing scores well. The results above suggest a cut-off between 0.26 and 0.47, but that needs more data.
-3. **Persistent index:** a vector store such as pgvector, re-embedding only the files that changed.
+3. **Bounded retrieval:** fetch ranked hits in batches for larger corpora.
 4. **Hybrid search and reranking:** once there are enough documents for near-misses to matter.
 5. **Service concerns:** authentication, rate limits, and metrics before exposing it beyond one machine.
