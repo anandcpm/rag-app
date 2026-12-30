@@ -12,7 +12,7 @@ Sign in with one shared password to ask questions about FAQs and uploaded docume
 | `faqs/` | Built-in FAQs and optional upload examples in `faqs/samples/` |
 | `tests/` | Offline tests; they never call OpenAI |
 | [rag-app roadmap](plan.md) | Planned web application and deployment |
-| `postman_collection.json` | Live API tests for Postman: import it, start the server, run the collection |
+| `postman_collection.json` | Live API tests for Postman: defaults to Railway |
 
 See the [Railway deployment and recovery guide](docs/railway.md) for the hosted configuration.
 
@@ -82,7 +82,7 @@ curl -s -b "$jar" -H 'X-RAG-Request: 1' -X POST http://127.0.0.1:8000/ask -H 'Co
 # {"answer":"Use the reset link on the login page. [faq_auth.md]","sources":["faq_auth.md","faq_sso.md"]}
 ```
 
-Open /login in the browser. All users share access. Sessions expire after SESSION_MAX_AGE seconds (default 86400) or restart. Run one worker. Set an independent random SESSION_SECRET (32+ characters) and Argon2id APP_PASSWORD_HASH. Keep both private. Restart after rotation. Set APP_ENV=local only on loopback. Leave cross-origin access disabled. All writes require X-RAG-Request: 1. Global limits per minute are 10 login attempts and 30 paid requests. Postman users should set a local secret variable named `password`, run Sign in first and keep cookies enabled.
+Open /login in the browser. All users share access. Sessions expire after SESSION_MAX_AGE seconds (default 86400) or restart. Run one worker. Set an independent random SESSION_SECRET (32+ characters) and Argon2id APP_PASSWORD_HASH. Keep both private. Restart after rotation. Set APP_ENV=local only on loopback. Leave cross-origin access disabled. All writes require X-RAG-Request: 1. Global limits per minute are 10 login attempts and 30 paid requests. The Postman collection defaults to Railway. Set a local secret variable named `password` for the target server, run Sign in first and keep cookies enabled. For local testing, override `baseUrl` with `http://127.0.0.1:8000` and use the local password.
 
 Without the server: `python rag_core.py`. Tests: `pip install -r requirements-dev.txt && pytest`.
 
