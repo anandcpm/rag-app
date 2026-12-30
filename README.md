@@ -8,7 +8,8 @@ Answers questions from a small set of markdown FAQs, cites the source files, and
 | `api_server.py` | FastAPI wrapper: `GET /health`, `POST /ask`, validation, status codes |
 | `faqs/` | Sample corpus |
 | `tests/` | Offline tests; they never call OpenAI |
-| `plan.md` | Requirements and how the build was phased |
+| [rag-app roadmap](plan.md) | Planned web application and deployment |
+| [Original rag-api plan](docs/rag-api-plan.md) | Requirements and implementation history |
 | `postman_collection.json` | Live API tests for Postman: import it, start the server, run the collection |
 | `walkthrough.html` | Interactive walkthrough of the architecture and data flow; open it in a browser |
 
