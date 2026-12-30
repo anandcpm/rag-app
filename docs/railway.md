@@ -22,6 +22,11 @@ The release is ready only after the HTTPS, redeployment and restore checks below
 5. Connect the GitHub repository `anandcpm/rag-app` to the service and
    set the deployment branch to `main`. Railway deploys new commits on
    that branch. Check the deployed commit, FAQ sync logs and health status.
+   The service watches the Dockerfile, dependency files, root Python files,
+   templates, static assets and top-level FAQ Markdown. Changes confined
+   to docs/ skip deployment. If the image starts copying another directory,
+   add it to build.watchPatterns in .railway/railway.py and verify the
+   live service settings after applying the configuration.
    Set `MCP_ORIGIN` only when enabling the [ChatGPT connection](chatgpt.md).
 
 | Variable | Value |

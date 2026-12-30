@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rag-app · Interface reference</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><nav aria-label="Main"><a class="brand" href="./">rag-app</a>
+<a href="./#design">Design</a><a href="./#deep-dive">Deep dive</a><a href="reference.html" aria-current="page">Reference</a>
+<a href="https://github.com/anandcpm/rag-app">GitHub ↗</a></nav></header>
+<main>
+<section><p class="eyebrow">Interface reference</p><h1>Ask and list FAQs</h1>
+<p class="lead">The examples use the same shared library. The REST API accepts a signed browser session. MCP uses a separate OAuth grant.</p>
+</section>
+<section><h2>REST API</h2>
+<p>Use the following example with a local server. The login request reads your password without echoing it. The temporary cookie jar is removed when the shell exits.</p>
+<pre><code>base=http://127.0.0.1:8000
+jar=$(mktemp)
+trap 'rm -f "$jar"' EXIT
+python -c 'import getpass,json; print(json.dumps({"password":getpass.getpass()}))' |
+  curl -fsS -c "$jar" -H 'X-RAG-Request: 1' -H 'Content-Type: application/json' \
+    --data-binary @- "$base/login"
+
+curl -fsS -b "$jar" -H 'X-RAG-Request: 1' -H 'Content-Type: application/json' \
+  -d '{"question":"How do I reset my password?","top_k":4}' "$base/ask"
+
+curl -fsS -b "$jar" "$base/documents"
+curl -fsS -b "$jar" -H 'X-RAG-Request: 1' -X POST "$base/logout"</code></pre>
+<p>Questions take 1–1,000 characters. <code>top_k</code> accepts integers from 1 to 10. The response has <code>answer</code> and <code>sources</code> fields. The API may include an additional retrieved file in the sources list to meet the two-source target.</p>
+</section>
+<section><h2>ChatGPT and MCP</h2>
+<p>Use the HTTPS endpoint below with OAuth. Approve read access on the rag-app page. The two tools can read every file in the shared library.</p>
+<pre><code>https://rag-app-production-5a08a954.up.railway.app/mcp</code></pre>
+<h3>list_faq</h3><p>Call with an empty object to see the filenames in the FAQ panel.</p>
+<pre><code>list_faq({})</code></pre>
+<h3>ask_faq</h3><p>Pass a question and optionally a retrieval limit. The tool returns the answer and filenames explicitly cited in it.</p>
+<pre><code>ask_faq({"question":"How do I reset my password?"})
+
+{
+  "answer": "Use the reset link on the login page. [faq_auth.md]",
+  "sources": ["faq_auth.md"]
+}</code></pre>
+<a href="https://github.com/anandcpm/rag-app/blob/main/docs/chatgpt.md">Connect ChatGPT ↗</a>
+</section>
+</main><footer><a href="./">Overview</a><a href="./#deep-dive">Technical deep dive</a></footer>
+</body></html>

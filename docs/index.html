@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rag-app · Architecture and technical guide</title>
+<meta name="description" content="Explore how rag-app answers questions from shared FAQs through a web interface, REST API and MCP.">
+<link rel="stylesheet" href="site.css">
+<script defer src="site.js"></script>
+</head>
+<body>
+<header><nav aria-label="Main"><a class="brand" href="./">rag-app</a>
+<a href="#design">Design</a><a href="#deep-dive">Deep dive</a><a href="reference.html">Reference</a>
+<a class="repo" href="https://github.com/anandcpm/rag-app">GitHub ↗</a></nav></header>
+<main>
+<section class="intro">
+<p class="eyebrow">Architecture guide</p>
+<h1>Answers from your FAQs</h1>
+<p class="lead">rag-app answers questions from shared FAQs and uploaded documents, with citations you can check. The browser, REST API and MCP clients like ChatGPT all search the same collection.</p>
+<a class="button" href="https://rag-app-production-5a08a954.up.railway.app/">Open demo ↗</a>
+<a href="#deep-dive">Follow a question ↓</a>
+</section>
+<section id="design">
+<p class="eyebrow">High-level design</p>
+<h2>Three ways to ask</h2>
+<p>Select a request to highlight its path. Questions go through the shared Python service. Listing files reads the registry directly.</p>
+<div class="diagram" id="diagram">
+<div class="routes" role="group" aria-label="Select a request">
+<button data-route="web" aria-pressed="true"><strong>Browser · AMA</strong><code>POST /answer</code></button>
+<button data-route="api" aria-pressed="false"><strong>REST client</strong><code>POST /ask</code></button>
+<button data-route="mcp" aria-pressed="false"><strong>ChatGPT · MCP</strong><code>ask_faq</code></button>
+<button data-route="list" aria-pressed="false"><strong>ChatGPT · MCP</strong><code>list_faq</code></button>
+</div>
+<div class="runtime">
+<p class="eyebrow">Railway · FastAPI · one worker</p>
+<div class="map">
+<div class="node core active"><strong>RAGService</strong><span>Search, answer, cite</span></div>
+<div class="node registry"><strong>Library</strong><span>File registry</span></div>
+<div class="node vectors active"><strong>ChromaDB</strong><span>Cosine search</span></div>
+<div class="node disk active"><strong>/data</strong><span>Persistent volume</span></div>
+</div>
+</div>
+<div class="node provider active"><strong>OpenAI</strong><span>Query embeddings and answer generation</span></div>
+</div>
+<div class="trace" aria-live="polite">
+<h3 id="route-title">Browser · AMA</h3>
+<p id="route-detail">A signed-in browser posts a question to /answer. FastAPI calls RAGService and returns an HTML fragment with numbered citations.</p>
+<code id="example">How does equity vest over five years?</code>
+</div>
+<noscript><p>REST returns JSON. MCP uses OAuth and exposes two read-only tools. The list tool reads the file registry directly.</p></noscript>
+</section>
+<section id="deep-dive">
+<p class="eyebrow">Technical deep dive</p>
+<h2>From a question to a citation</h2>
+<blockquote>How does equity vest over five years?</blockquote>
+<div class="chapters">
+<article><h3>Prepare the documents</h3>
+<p>At startup, Railway imports top-level FAQ Markdown files. The parser keeps each question and title with its answer, splitting long answers into passages of roughly 200 characters. A document ID, content version and position identify each passage. Unchanged files reuse their vectors.</p>
+<p>Uploads follow a separate path. The browser sends one UTF-8 Markdown or text file per request, up to 64 KiB. The app stages the text, indexes it, then marks the file ready. It reconciles interrupted writes on restart.</p>
+<a href="https://github.com/anandcpm/rag-app/blob/main/documents.py">Explore upload handling ↗</a></article>
+<article><h3>Turn text into vectors</h3>
+<p>OpenAI’s <code>text-embedding-3-small</code> maps passages and questions into the same numerical space. The app normalizes each vector to unit length. Chroma stores the vector alongside the passage, filename and position.</p>
+<p>For the vesting question, a passage about equity should rank ahead of a password reset. Chroma returns cosine distances. The app converts each distance to a similarity score by subtracting it from one.</p>
+<a href="https://github.com/anandcpm/rag-app/blob/main/rag_core.py">Explore embeddings ↗</a></article>
+<article><h3>Rank the passages</h3>
+<p>The demo ranks the small collection and takes the best four passages by default. If they all come from one file, it adds the best passage from a second file when available. This can bring in a loosely related passage.</p>
+<div class="ranking">
+<label for="limit">Try <code>top_k</code> <output id="count">2</output></label>
+<input id="limit" type="range" min="1" max="4" value="2">
+<p class="note">Illustrative scores for four passages. This example runs entirely in your browser.</p>
+<ol id="hits"></ol><p id="summary" role="status"></p>
+</div>
+<a href="https://github.com/anandcpm/rag-app/blob/main/vector_store.py">Explore retrieval ↗</a></article>
+<article><h3>Generate and cite</h3>
+<p><code>RAGService.ask()</code> sends the selected text and filenames to the model with instructions to answer from the excerpts. The browser turns recognized file references into superscripts. If it finds no matching citation, it displays a message instead of the answer.</p>
+<div class="answer">Equity vests over five years. You receive 10% after year one and 22.5% each year for the next four years.<sup>1</sup>
+<ol><li>faq_employee.md</li></ol></div>
+<a href="https://github.com/anandcpm/rag-app/blob/main/rag_service.py">Explore the shared service ↗</a></article>
+<article><h3>Expose the same core</h3>
+<p>The web interface uses a shared password and a signed session cookie. REST clients use that session too. ChatGPT uses OAuth to call <code>ask_faq</code> and <code>list_faq</code>. Both tools are read-only. File management stays in the web app.</p>
+<a href="reference.html">See request examples →</a></article>
+<article><h3>Keep the index on Railway</h3>
+<p>One Uvicorn worker serves the app and writes to embedded Chroma. The Railway volume holds the index in <code>/data/chroma</code> and uploaded text in <code>/data/uploads</code>. Both survive container replacement.</p>
+<p>Browser sessions and OAuth grants live in memory. After a restart, sign in again and reconnect the MCP client. The demo uses a single instance, so a redeploy can briefly interrupt access.</p>
+<a href="https://github.com/anandcpm/rag-app/blob/main/docs/railway.md">Read the deployment guide ↗</a></article>
+</div>
+</section>
+</main>
+<footer><a href="./">rag-app</a><a href="reference.html">Interface reference</a><a href="#design">Back to design ↑</a></footer>
+</body></html>
