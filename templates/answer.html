@@ -1,7 +1,7 @@
 <small>YOUR QUESTION</small><h2>{{ question }}</h2>
 {% if cited %}
-<p>{{ answer }}</p>
-<small>CITED FILES</small><ul>{% for name in cited %}<li>{{ name }}</li>{% endfor %}</ul>
+<p>{% for part in parts %}{% if part is number %}<sup title="{{ cited[part - 1] }}">{{ part }}</sup>{% else %}{{ part }}{% endif %}{% endfor %}</p>
+<small>CITED FILES</small><ol>{% for name in cited %}<li>{{ name }}</li>{% endfor %}</ol>
 {% else %}
 <p>I couldn't find a cited answer in this library. Try a different question or add a relevant document.</p>
 {% endif %}

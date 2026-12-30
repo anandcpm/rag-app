@@ -9,14 +9,31 @@
 header,.row,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header{padding:23px 0;border-bottom:1px solid #cdd6ce}header strong{font-size:22px;letter-spacing:-1px}
 main{display:grid;grid-template-columns:minmax(245px,1fr) minmax(0,2fr);gap:6%;margin-top:48px}
-aside,article{overflow-wrap:anywhere}h1{font:normal clamp(32px,4vw,48px)/1.15 Georgia;margin:10px 0 24px}
+aside,article{overflow-wrap:anywhere}aside>h2,section>h1{font:normal clamp(32px,4vw,48px)/1.15 Georgia;margin:10px 0 24px}
 h2{font-size:20px;line-height:1.3}small{color:#486760;font:600 11px system-ui;letter-spacing:1.4px}
 .row{border-top:1px solid #d7ded4;padding:14px 0;font-size:14px}.row span{min-width:0}
 button,input::file-selector-button{background:#13584d;color:white;border:0;border-radius:8px;cursor:pointer;padding:11px 20px;font:600 14px system-ui}
 .plain{background:none;color:#175448;padding:5px}button:hover{filter:brightness(.8);text-decoration:underline}
+.remove-file{flex:none;width:32px;height:32px;margin:-6px 0;padding:0;background:transparent;color:#175448;font:24px/1 system-ui}
+.remove-file:hover{filter:none;text-decoration:none}
+.remove-file:enabled:hover{background:#f9e7e2;color:#912914}
+.remove-file:disabled{color:#a7aeaa;cursor:not-allowed;opacity:1}
 form{background:white;border:1px solid #d5ddd3;border-radius:15px;padding:16px;margin:15px 0 24px}
 input{max-width:100%;margin-bottom:12px}input::file-selector-button{background:#e8f2eb;color:#13584d;padding:7px}
+#progress:not(:empty){margin-top:12px;font-size:14px}
+#failures{color:#912914;font-size:14px;padding-left:18px}
+#failures:empty{display:none}
+.upload:disabled{opacity:.6;cursor:progress}
+aside form{container-type:inline-size}
+.upload{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;white-space:nowrap;min-height:40px;padding:0 14px}
+@container (max-width: 16rem){
+  .upload{width:42px;padding:0}
+  .upload span{display:none}
+}
 textarea{width:100%;border:0;resize:vertical;background:white;color:inherit;font:inherit;margin-bottom:10px}
+article sup{color:#13584d;font-weight:700;font-size:.75em;margin-inline:.08em}
+article ol{padding-left:1.6em;margin-top:8px}
+article li::marker{font-weight:600;color:#13584d}
 article{margin-top:32px}article p{white-space:pre-wrap;font-size:18px}#error{color:#912914}
 .htmx-indicator{display:none}.htmx-request .htmx-indicator{display:inline}
 @media(max-width:740px){main{display:flex;flex-direction:column-reverse;gap:18px;margin:22px 0}}
@@ -25,20 +42,72 @@ article{margin-top:32px}article p{white-space:pre-wrap;font-size:18px}#error{col
 <header><strong>rag-app</strong><button class="plain" id="logout">Sign out</button></header>
 <p role="alert" id="error"></p>
 <main>
-<aside><h2>Shared documents</h2>
-<form hx-post="/documents" hx-encoding="multipart/form-data" hx-target="#files" hx-disabled-elt="find button">
-<input type="file" name="file" required accept=".md,.txt" aria-label="Choose a document">
-<div class="bar"><small>MD / TXT · 64 KiB</small><button>Upload</button></div>
-<span class="htmx-indicator">Indexing…</span></form>
+<aside><h2>FAQ</h2>
+<form id="uploads" method="post" enctype="multipart/form-data">
+<input type="file" name="file" multiple required accept=".md,.txt" aria-label="Choose documents">
+<div class="bar"><small>MD / TXT · 64 KiB each</small><button class="upload" type="submit" aria-label="Upload" title="Upload">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+</svg><span>Upload</span></button></div>
+<div id="progress" role="status"></div>
+<ul id="failures" aria-live="polite"></ul></form>
 <div id="files">{% include "documents.html" %}</div>
-<button class="plain" hx-get="/documents" hx-target="#files">Refresh list</button></aside>
-<section><small>SHARED LIBRARY</small><h1>Ask your documents</h1>
+<button id="refresh" class="plain" hx-get="/documents" hx-target="#files">Refresh list</button></aside>
+<section><h1>AMA</h1>
 <form hx-post="/answer" hx-target="#result" hx-disabled-elt="find button">
 <textarea name="question" aria-label="Question" rows="3" required maxlength="1000" placeholder="What would you like to know?"></textarea>
 <div class="bar"><span role="status"><span class="htmx-indicator">Searching…</span></span><button>Ask →</button></div></form>
 <article id="result" aria-live="polite"></article></section></main>
 <script>
 const error=document.getElementById('error');
+const uploads=document.getElementById('uploads');
+const picker=uploads.querySelector('input');
+const progress=document.getElementById('progress');
+const failures=document.getElementById('failures');
+picker.onchange=()=>{
+ progress.textContent='';
+ failures.replaceChildren();
+};
+uploads.onsubmit=async event=>{
+ event.preventDefault();
+ if(picker.disabled) return;
+ const files=Array.from(picker.files);
+ const button=uploads.querySelector('button');
+ picker.disabled=button.disabled=true;
+ failures.replaceChildren();
+ error.textContent='';
+ let added=0;
+ try {
+   // Keep one request per file so file limits and server throttling still apply.
+   for(const [i,file] of files.entries()){
+     progress.textContent='Indexing '+(i+1)+' of '+files.length+' · '+file.name;
+     try {
+       if(file.size>65536) throw new Error('Exceeds 64 KiB.');
+       const body=new FormData();
+       body.append('file',file);
+       const response=await fetch('/documents',{method:'POST',headers:{'X-RAG-Request':'1'},body});
+       if(response.status===401) return location.replace('/login');
+       if(!response.ok){
+         const info=await response.json().catch(()=>({}));
+         throw new Error(info.detail||'Upload failed. Please retry.');
+       }
+       added++;
+     } catch (problem) {
+       const item=document.createElement('li');
+       item.textContent=file.name+' — '+problem.message;
+       failures.append(item);
+     }
+   }
+   progress.textContent='Uploaded '+added+' of '+files.length+' files.';
+   if(added){
+     uploads.reset();
+     document.getElementById('result').replaceChildren();
+     document.getElementById('refresh').click();
+   }
+ } finally {
+   picker.disabled=button.disabled=false;
+ }
+};
 document.body.addEventListener('htmx:beforeRequest',()=>error.textContent='');
 document.body.addEventListener('htmx:afterRequest',e=>{
  const {xhr,successful,elt}=e.detail;
@@ -46,9 +115,9 @@ document.body.addEventListener('htmx:afterRequest',e=>{
  if(!successful){
    error.textContent='Request failed. Please retry.';
    try{error.textContent=JSON.parse(xhr.responseText).detail || error.textContent}catch{}
- }else if(elt.hasAttribute('hx-delete')||elt.getAttribute('hx-post')==='/documents'){
+ }else if(elt.hasAttribute('hx-delete')){
    document.getElementById('result').replaceChildren();
-   if(elt.tagName==='FORM') elt.reset();
+
  }
 });
 document.getElementById('logout').onclick=async()=>{

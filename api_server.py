@@ -1,4 +1,5 @@
 import logging
+import re
 from pathlib import Path
 from fastapi import Form, UploadFile
 from fastapi.staticfiles import StaticFiles
@@ -116,11 +117,29 @@ def ask(body: AskBody, request: Request):
         raise HTTPException(status_code=500, detail="Internal error")
 
 
+def numbered_answer(text: str, sources: List[str]):
+    """Split trusted citation markers from plain text for escaped HTML rendering."""
+    if not sources:
+        return [text], []
+    markers = {f"[{name}]": name for name in sources}
+    pattern = re.compile("|".join(re.escape(marker) for marker in markers))
+    numbers = {}
+    parts = []
+    start = 0
+    for match in pattern.finditer(text):
+        name = markers[match.group()]
+        parts.append(text[start:match.start()])
+        parts.append(numbers.setdefault(name, len(numbers) + 1))
+        start = match.end()
+    parts.append(text[start:])
+    return parts, list(numbers)
+
+
 @app.post("/answer")
 def answer(request: Request, question: str = Form(min_length=1, max_length=1000)):
     if not question.strip():
         raise HTTPException(400, "Enter a question.")
     result = ask(AskBody(question=question), request)
-    cited = [s for s in result["sources"] if f"[{s}]" in result["answer"]]
+    parts, cited = numbered_answer(result["answer"], result["sources"])
     return templates.TemplateResponse(request, "answer.html",
-                                      {"question": question, "answer": result["answer"], "cited": cited})
+                                      {"question": question, "parts": parts, "cited": cited})

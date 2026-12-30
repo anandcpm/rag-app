@@ -27,6 +27,9 @@ def test_shared_upload_ask_delete_restart(fake):
         r = second.post("/answer", data={"question": "March"})
         assert "guide.txt" in fake.prompts[-1] and "<li>guide.txt</li>" in r.text
         assert "<script>" not in r.text
+        assert "[guide.txt]" not in r.text
+        assert '<sup title="guide.txt">1</sup>' in r.text
+        assert "<ol><li>guide.txt</li></ol>" in r.text
         second.close()
     assert rag_core.import_faqs() == 0
     with TestClient(app) as c:
@@ -87,3 +90,15 @@ def test_htmx_fragment_and_rebuild(fake):
         sign_in(c)
         assert app.state.library.collection.count() == 7
         assert "&lt;b&gt;.md" in c.get("/").text
+
+
+
+def test_numbered_answer_uses_first_appearance_and_reuses_numbers():
+    from api_server import numbered_answer
+
+    parts, names = numbered_answer(
+        "A [b.txt] [a.md]. B [b.txt].",
+        ["a.md", "b.txt", "uncited.md"],
+    )
+    assert parts == ["A ", 1, " ", 2, ". B ", 1, "."]
+    assert names == ["b.txt", "a.md"]
