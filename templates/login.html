@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · rag-app</title>
+<style>
+body{background:#f6f6ef;color:#173b35;font:16px system-ui;display:grid;place-items:center;min-height:95vh}
+form{width:min(82vw,320px);padding:32px;background:white;border:1px solid #dedfd5;border-radius:16px}
+input,button{display:block;width:100%;box-sizing:border-box;padding:12px;margin:8px 0 18px;border:1px solid #acbab5;border-radius:8px;font:inherit}
+button{cursor:pointer;background:#13584d;color:white}output{color:#932c20}
+</style>
+<form method="post"><strong>rag-app</strong><h1>Shared library</h1>
+<label>Password<input type="password" required autocomplete="current-password" id="password" maxlength="1024"></label>
+<button>Sign in</button><output aria-live="polite"></output></form>
+<script>
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();
+ const output=document.querySelector('output');
+ try {
+   const response=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json','X-RAG-Request':'1'},body:JSON.stringify({password:document.querySelector('input').value})});
+   if(response.ok) location.replace('/');
+   else output.textContent=(await response.json()).detail;
+ } catch {output.textContent='Unable to connect. Try again.'}
+};
+</script></html>

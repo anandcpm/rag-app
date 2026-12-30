@@ -1,3 +1,4 @@
+from conftest import sign_in
 import json
 
 from fastapi.testclient import TestClient
@@ -15,6 +16,7 @@ def test_service_http_and_cli_agree(fake, monkeypatch, capsys):
     }
     assert rag_core.build_service().ask(question) == expected
     with TestClient(app) as client:
+        sign_in(client)
         response = client.post("/ask", json={"question": question})
         assert response.status_code == 200
         assert response.json() == expected

@@ -52,3 +52,16 @@ def offline(monkeypatch, tmp_path):
 def fake(offline):
     rag_core.import_faqs()
     return offline
+
+
+@pytest.fixture(autouse=True)
+def auth_env(monkeypatch):
+    from argon2 import PasswordHasher
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("SESSION_SECRET", "s" * 32)
+    monkeypatch.setenv("APP_PASSWORD_HASH", PasswordHasher(memory_cost=1024).hash("test"))
+
+
+def sign_in(client):
+    client.headers["X-RAG-Request"] = "1"
+    assert client.post("/login", json={"password": "test"}).status_code == 200

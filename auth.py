@@ -1,0 +1,106 @@
+"""Single-worker shared login. Sessions and throttles reset on restart."""
+import os
+import secrets
+from collections import deque
+from pathlib import Path
+from time import monotonic
+
+from argon2 import PasswordHasher, extract_parameters, Type
+from argon2.exceptions import VerificationError
+from fastapi import HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from itsdangerous import BadSignature, TimestampSigner
+from starlette.concurrency import run_in_threadpool
+
+COOKIE = "rag_session"
+LOGIN = Path(__file__).with_name("templates") / "login.html"
+
+
+class Auth:
+    def __init__(self):
+        self.password = os.getenv("APP_PASSWORD_HASH", "")
+        secret = os.getenv("SESSION_SECRET", "")
+        if not self.password or extract_parameters(self.password).type != Type.ID:
+            raise RuntimeError("Set APP_PASSWORD_HASH to an Argon2id hash")
+        if len(secret) < 32 or secret == self.password:
+            raise RuntimeError("Set an independent SESSION_SECRET of at least 32 characters")
+        self.signer = TimestampSigner(secret)
+        self.ttl = int(os.getenv("SESSION_MAX_AGE", "86400"))
+        if self.ttl < 1:
+            raise RuntimeError("SESSION_MAX_AGE must be positive")
+        self.secure = os.getenv("APP_ENV") != "local"
+        self.sessions = {}
+        self.attempts = deque()
+        self.paid = deque()
+
+    def session(self, request):
+        try:
+            sid = self.signer.unsign(request.cookies.get(COOKIE, ""), max_age=self.ttl).decode()
+        except BadSignature:
+            return None
+        return sid if self.sessions.get(sid, 0) > monotonic() else None
+
+    @staticmethod
+    def allowed(bucket, limit):
+        now = monotonic()
+        while bucket and bucket[0] <= now - 60:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            return False
+        bucket.append(now)
+        return True
+
+
+async def protect(request: Request, call_next):
+    auth = request.app.state.auth
+    path = request.url.path
+    if path not in ("/login", "/health"):
+        request.state.sid = auth.session(request)
+        if not request.state.sid:
+            if path == "/":
+                return RedirectResponse("/login", 303)
+            return JSONResponse({"detail": "Sign in required"}, 401)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        # Non-simple header requires a preflight across origins. Never enable
+        # credentialed cross-origin requests on this same-origin application.
+        if request.headers.get("X-RAG-Request") != "1":
+            return JSONResponse({"detail": "Missing request header"}, 403)
+        if path == "/login" and not auth.allowed(auth.attempts, 10):
+            return JSONResponse({"detail": "Too many login attempts"}, 429)
+        if path in ("/ask", "/documents") and not auth.allowed(auth.paid, 30):
+            return JSONResponse({"detail": "Request limit reached"}, 429)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def login_page():
+    return HTMLResponse(LOGIN.read_text())
+
+
+async def login(request: Request):
+    auth = request.app.state.auth
+    try:
+        password = (await request.json())["password"]
+        if not isinstance(password, str) or not 1 <= len(password) <= 1024:
+            raise ValueError
+        await run_in_threadpool(PasswordHasher().verify, auth.password, password)
+    except (ValueError, TypeError, KeyError, VerificationError):
+        raise HTTPException(401, "Invalid password") from None
+    now = monotonic()
+    auth.sessions = {k: v for k, v in auth.sessions.items() if v > now}
+    sid = secrets.token_urlsafe(32)
+    auth.sessions[sid] = now + auth.ttl
+    response = JSONResponse({"status": "ok"})
+    response.set_cookie(COOKIE, auth.signer.sign(sid).decode(), max_age=auth.ttl,
+                        httponly=True, secure=auth.secure, samesite="strict")
+    return response
+
+
+async def logout(request: Request):
+    request.app.state.auth.sessions.pop(request.state.sid, None)
+    response = JSONResponse({"status": "ok"})
+    response.delete_cookie(COOKIE)
+    return response

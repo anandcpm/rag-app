@@ -1,3 +1,4 @@
+from conftest import sign_in
 import pytest
 from fastapi.testclient import TestClient
 
@@ -8,6 +9,7 @@ from api_server import app
 @pytest.fixture
 def api(fake):
     with TestClient(app) as client:  # "with" runs the startup hook
+        sign_in(client)
         yield client
 
 
