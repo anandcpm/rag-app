@@ -15,6 +15,7 @@ Sign in with one shared password to ask questions about FAQs and uploaded docume
 | `postman_collection.json` | Live API tests for Postman: import it, start the server, run the collection |
 | `walkthrough.html` | Historical walkthrough of the original in-memory implementation |
 
+See the [Railway deployment and recovery guide](docs/railway.md) for the hosted configuration.
 ## Local Docker run
 
 Use Docker Compose 2.30+ and a local `.env` containing APP_PASSWORD_HASH

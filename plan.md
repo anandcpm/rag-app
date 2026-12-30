@@ -41,6 +41,8 @@ Use one pull request per phase. Keep the offline test suite green with mocked Op
 
 ## 5. Deploy the web MVP to Railway
 
+Deployment configuration and [runbook](docs/railway.md) prepared. Live release checks pending.
+
 - Build a Docker image and run one Uvicorn worker on 0.0.0.0 using Railway's PORT. Use one replica for the embedded Chroma writer.
 - Mount a persistent volume at /data. Set CHROMA_PATH=/data/chroma and UPLOAD_PATH=/data/uploads. Keep local development paths separate and out of Git.
 - Configure HTTPS, health checks, secrets, upload limits and spending alerts. Document password and session-secret rotation, volume backups, restore and rollback. Keep document data out of the image.
