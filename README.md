@@ -1,6 +1,6 @@
-# FAQ RAG + Local API
+# rag-app · Shared document library
 
-Answers questions from a small set of markdown FAQs, cites the source files, and exposes this as a local HTTP API.
+Sign in with one shared password to ask questions about FAQs and uploaded documents. The browser shows cited answers and the REST API remains available.
 
 | File | Role |
 |---|---|
@@ -51,6 +51,32 @@ curl -s -b "$jar" -H 'X-RAG-Request: 1' -X POST http://127.0.0.1:8000/ask -H 'Co
 Open /login in the browser. All users share access. Sessions expire after SESSION_MAX_AGE seconds (default 86400) or restart. Run one worker. Set an independent random SESSION_SECRET (32+ characters) and Argon2id APP_PASSWORD_HASH. Keep both private. Restart after rotation. Set APP_ENV=local only on loopback. Leave cross-origin access disabled. All writes require X-RAG-Request: 1. Global limits per minute are 10 login attempts and 30 paid requests. Postman users should set a local secret variable named `password`, run Sign in first and keep cookies enabled.
 
 Without the server: `python rag_core.py`. Tests: `pip install -r requirements-dev.txt && pytest`.
+
+## Shared library
+
+Visit http://127.0.0.1:8000/ after starting the server. Everyone with the shared
+password can ask questions, upload documents and delete uploads for everyone.
+Use Refresh list to see changes from another browser. Imported FAQs are read-only
+in the browser. Edit them in FAQ_DIR and run the import command below.
+
+Upload UTF-8 Markdown or plain text files up to 64 KiB each. File contents are
+sent to OpenAI for embedding. Questions and matching excerpts are sent for answer
+generation. Use only documents approved for this purpose. The UI displays a
+no-answer message if the model supplies no matching file citation.
+
+- GET /documents lists files and IDs.
+- POST /documents accepts a multipart field named file. Duplicate upload content
+  or filenames return 409.
+- DELETE /documents/{id} removes the upload and its vectors. The UI asks for
+  confirmation. API calls delete immediately.
+
+Keep UPLOAD_PATH (default data/uploads next to the Chroma directory) and
+CHROMA_PATH together on persistent storage. Reserve both directories for this
+application. Uploads are stored as JSON containing the filename and text.
+Startup reconciles interrupted operations. After an explicit FAQ rebuild,
+the next server startup re-embeds saved uploads, which incurs provider charges.
+Keep the app on a single worker. The browser uses the bundled HTMX 2.0.8
+distribution and its license in static/.
 
 ## Updating the index
 

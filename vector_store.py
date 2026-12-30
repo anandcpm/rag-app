@@ -57,6 +57,7 @@ class FAQIndex:
             raise RuntimeError("No FAQ content found")
 
         old = set(collection.get(include=[])["ids"]) if collection is not None else set()
+        old = {key for key in old if not key.startswith("upload:")}
         pending = [key for key in records if rebuild or key not in old]
         # Complete the paid request before changing the existing index.
         if pending:

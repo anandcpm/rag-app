@@ -65,9 +65,12 @@ async def protect(request: Request, call_next):
         # credentialed cross-origin requests on this same-origin application.
         if request.headers.get("X-RAG-Request") != "1":
             return JSONResponse({"detail": "Missing request header"}, 403)
+        length = request.headers.get("content-length", "0")
+        if not length.isdecimal() or int(length) > 72 * 1024 or "transfer-encoding" in request.headers:
+            return JSONResponse({"detail": "Request too large or missing fixed length."}, 413)
         if path == "/login" and not auth.allowed(auth.attempts, 10):
             return JSONResponse({"detail": "Too many login attempts"}, 429)
-        if path in ("/ask", "/documents") and not auth.allowed(auth.paid, 30):
+        if path in ("/ask", "/answer", "/documents") and not auth.allowed(auth.paid, 30):
             return JSONResponse({"detail": "Request limit reached"}, 429)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"

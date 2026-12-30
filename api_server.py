@@ -1,4 +1,9 @@
 import logging
+from pathlib import Path
+from fastapi import Form, UploadFile
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from documents import Library
 from contextlib import asynccontextmanager
 from typing import List
 
@@ -23,6 +28,7 @@ async def lifespan(application: FastAPI):
     index = rag_core.open_index()
     with index.client:
         application.state.rag = rag_core.build_service(index)
+        application.state.library = Library(application.state.rag.retriever.collection)
         yield
 
 
@@ -33,9 +39,38 @@ app.post("/login")(auth.login)
 app.post("/logout")(auth.logout)
 
 
+BASE = Path(__file__).parent
+templates = Jinja2Templates(directory=BASE / "templates")
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+
+
 @app.get("/")
-def home():
-    return {"status": "signed in"}
+def home(request: Request):
+    return templates.TemplateResponse(request, "index.html",
+                                      {"documents": app.state.library.list()})
+
+
+def document_response(request, data):
+    if request.headers.get("HX-Request") == "true":
+        return templates.TemplateResponse(request, "documents.html",
+                                          {"documents": app.state.library.list()})
+    return data
+
+
+@app.get("/documents")
+def documents(request: Request):
+    return document_response(request, app.state.library.list())
+
+
+@app.post("/documents", status_code=201)
+def upload(request: Request, file: UploadFile):
+    return document_response(request, app.state.library.add(file.filename, file.file.read()))
+
+
+@app.delete("/documents/{uid}")
+def delete(request: Request, uid: str):
+    app.state.library.delete(uid)
+    return document_response(request, {"status": "deleted"})
 
 
 class AskBody(BaseModel):
@@ -72,9 +107,20 @@ def health():
 @app.post("/ask", response_model=AskResponse)
 def ask(body: AskBody, request: Request):
     try:
-        return request.app.state.rag.ask(body.question, top_k=body.top_k)
+        with request.app.state.library.lock:
+            return request.app.state.rag.ask(body.question, top_k=body.top_k)
     except Exception:
         # Input is already validated, so anything raised here is our fault, not
         # the caller's. Log the details; don't leak them.
         log.error("/ask failed")
         raise HTTPException(status_code=500, detail="Internal error")
+
+
+@app.post("/answer")
+def answer(request: Request, question: str = Form(min_length=1, max_length=1000)):
+    if not question.strip():
+        raise HTTPException(400, "Enter a question.")
+    result = ask(AskBody(question=question), request)
+    cited = [s for s in result["sources"] if f"[{s}]" in result["answer"]]
+    return templates.TemplateResponse(request, "answer.html",
+                                      {"question": question, "answer": result["answer"], "cited": cited})
