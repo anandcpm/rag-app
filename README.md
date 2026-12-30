@@ -17,6 +17,15 @@ Sign in with one shared password to ask questions about FAQs and uploaded docume
 | `walkthrough.html` | Historical walkthrough of the original in-memory implementation |
 
 See the [Railway deployment and recovery guide](docs/railway.md) for the hosted configuration.
+## Architecture site
+
+Preview the static site with `python3 -m http.server 8081 --bind 127.0.0.1 --directory docs`
+and open http://127.0.0.1:8081/. To publish after merging, select **Settings → Pages**
+in GitHub, choose **Deploy from a branch**, then select **main** and **/docs**.
+The project URL is https://anandcpm.github.io/rag-app/. Links use relative paths
+so the site works under the repository prefix. The diagram and retrieval example
+run locally in the browser.
+
 ## Local Docker run
 
 Use Docker Compose 2.30+ and a local `.env` containing APP_PASSWORD_HASH

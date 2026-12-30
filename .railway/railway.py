@@ -6,7 +6,15 @@ def main(ctx=None):
     ragAppVolume = volume("rag-app-volume", { "alerts": { "usage": { "100": {}, "80": {}, "95": {} } }, "allowOnlineResize": True, "region": "ams", "sizeMB": 5000 })
     ragApp = service(
         "rag-app",
-        build={ "buildEnvironment": "V3", "builder": "DOCKERFILE", "dockerfilePath": "Dockerfile" },
+        build={
+            "buildEnvironment": "V3",
+            "builder": "DOCKERFILE",
+            "dockerfilePath": "Dockerfile",
+            "watchPatterns": [
+                "/Dockerfile", "/.dockerignore", "/requirements*.txt", "/*.py",
+                "/templates/**", "/static/**", "/faqs/*.md",
+            ],
+        },
         healthcheck="/health",
         healthcheckTimeout=180,
         replicas={ "ams": 1 },
